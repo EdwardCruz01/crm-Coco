@@ -63,6 +63,7 @@ export const FIELDS = [
   ["fractionCount", "Cuotas fraccionadas", "number"],
   ["fractionAmount", "Cuota fraccionada", "number"],
   ["fractionStart", "Fecha de inicio de pago fraccionado", "date"],
+  ["financed", "¿Compra financiada?", "select", ["Sí", "No"]],
   ["financeCount", "Cuotas financiadas", "number"],
   ["financeAmount", "Cuota financiada", "number"],
   ["financeStart", "Fecha de inicio de pago financiado", "date"],
@@ -102,12 +103,17 @@ export function makeProspect(client = {}, projects = [], advisors = []) {
 export function normalizeProspect(input) {
   const result = { version: 1 };
   for (const [key] of FIELDS) result[key] = String(input[key] ?? "").trim();
+  if (!result.financed) result.financed = ["Financiado", "Mixto"].includes(result.paymentMethod) ||
+    ["financeCount", "financeAmount", "financeStart", "rate"].some((key) => result[key]) ? "Sí" : "No";
   result.projectName = String(input.projectName ?? "").trim();
   result.channels = Array.isArray(input.channels)
     ? CHANNELS.filter((c) => input.channels.includes(c))
     : [];
   if (result.jointPurchase !== "Sí") result.jointName = "";
   if (result.projectType !== "Departamento") result.level = "";
+  if (result.financed !== "Sí")
+    for (const key of ["financeCount", "financeAmount", "financeStart", "rateType", "rate"])
+      result[key] = "";
   if (result.dni && !/^\d{8}$/.test(result.dni))
     throw Error("El DNI debe tener 8 dígitos o quedar vacío.");
   if (result.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.email))

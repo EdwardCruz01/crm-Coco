@@ -28,7 +28,9 @@ import {
   setVerificationMode,
   disposeVerification,
 } from "./verification-ui.js";
-import { openProspect, openProspectPreview, openContact } from "./prospect-ui.js";
+import { openProspect, openProspectPreview, openContact, openTemplateEditor } from "./prospect-ui.js";
+import { buildBlankProforma, buildQuickProforma } from "./prospect-pdf.js";
+import { uploadMedia, mediaUrl } from "./media.js";
 import { config } from "./config.js";
 const root = document.querySelector("#app"),
   modal = document.querySelector("#modal");
@@ -243,12 +245,12 @@ function followups() {
     )}</div>` +
     card(
       "Plantillas de WhatsApp",
-      Object.entries({ ...DEFAULT_TEMPLATES, ...s().templates })
+      Object.entries({ ...DEFAULT_TEMPLATES, ...s().templates }).filter(([k]) => !k.startsWith("__"))
         .map(
           ([k, v]) =>
-            `<div class="timeline"><b>${esc(k)}</b><p>${esc(v)}</p>${btn("Editar", "template", k)}</div>`,
+            `<div class="timeline"><b>${esc(k)}</b><p>${esc(typeof v === "string" ? v : v.text)}</p>${btn("Editar", "template", k)}</div>`,
         )
-        .join(""),
+        .join("") + btn("✍️ Nuevo mensaje guardado", "template-new"),
     )
   );
 }
@@ -435,6 +437,29 @@ function clientForm(id) {
     },
   );
 }
+function downloadFile(file) {
+  const url = URL.createObjectURL(file), a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function quickProformaForm() {
+  showForm(
+    "⚡ Proforma rápida",
+    `<p class="wide muted">Completa solo los datos disponibles. El PDF incluirá el RUC del titular.</p>` +
+      field("name", "Apellidos y nombres") + field("dni", "DNI") +
+      field("phone", "Celular", "", "tel") +
+      `<label>Proyecto<select name="project"><option value="">Sin seleccionar</option>${s().projects.map((p) => option(p.name, p.name, "")).join("")}</select></label>` +
+      field("type", "Tipo de inmueble", "", "text", PROPERTY_TYPES) +
+      field("location", "Ubicación") + field("area", "Metraje (m²)", "", "number") +
+      field("price", "Precio referencial", "", "number") +
+      field("deposit", "Inicial / abono", "", "number") +
+      field("payment", "Modalidad de pago", "", "text", PAYMENTS) +
+      field("observation", "Observación", "", "textarea"),
+    async (fd) => downloadFile(await buildQuickProforma(Object.fromEntries(fd))),
+  );
+}
 function projectForm(id) {
   const p = s().projects.find((x) => x.id === id) || {};
   showForm(
@@ -446,9 +471,15 @@ function projectForm(id) {
       field("location", "Ubicación", p.location, "text", null, true) +
       field("services", "Servicios separados por coma", p.services?.join(", ")) +
       field("purposes", "Finalidades separadas por coma", p.purposes?.join(", ")) +
-      field("financing", "Financiamiento", p.financing ? "Sí" : "No", "text", ["Sí", "No"]),
-    (fd) => {
-      const p = Object.fromEntries(fd);
+      field("financing", "Financiamiento", p.financing ? "Sí" : "No", "text", ["Sí", "No"]) +
+      `<label class="wide">🖼️ Imagen referencial<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>${p.imagePath ? '<small class="wide">La imagen actual se conserva si no eliges otra.</small>' : ''}`,
+    async (fd) => {
+      const file = fd.get("image");
+      const next = Object.fromEntries(fd);
+      delete next.image;
+      next.imagePath = p.imagePath || "";
+      if (file?.size) next.imagePath = await uploadMedia(file, "projects", id || "new");
+      const p = next;
       p.id = id || crypto.randomUUID();
       p.price = Number(p.price);
       p.area = Number(p.area);
@@ -635,9 +666,9 @@ function detail(id) {
       wa(c) +
         btn("Prospecto de inscripción", "prospect", id, "primary") +
         btn("Editar", "client", id) +
-        btn(c.archived ? "Restaurar" : "Archivar", "archive", id),
+        btn(c.archived ? "Reactivar" : "Dar de baja", "archive", id),
     ) +
-    `<div class="grid">${card(
+    `<div class="grid client-detail-grid">${card(
       "Información",
       `<dl>${[
         ["Celular", c.phone],
@@ -684,7 +715,10 @@ function detail(id) {
               `<p>${esc(name("projects", p.projectId))} · ${money(p.amount)} · ${esc(p.status)}</p>`,
           )
           .join("") +
-        `<small>Documentos autorizados: ninguno cargado.</small>`,
+        `<small>Documentos personales: ${(c.documents || []).length} cargados.</small>`,
+    )}${card(
+      "📁 Documentos personales",
+      `<p class="muted">Archivos privados del expediente. PDF o imagen, máximo 8 MB.</p>${btn("⬆️ Subir documento", "document", id)}<div class="document-list">${(c.documents || []).map((doc) => `<div class="timeline"><b>${esc(doc.name)}</b><small> · ${date(doc.uploadedAt)}</small><p>${btn("Ver / descargar", "open-document", id + "|" + doc.id)}</p></div>`).join("") || "<p>Sin documentos cargados.</p>"}</div>`,
     )}${card(
       "Historial de contacto",
       btn("Añadir nota", "note", id) +
@@ -699,10 +733,7 @@ function detail(id) {
       "Historial de etapas",
       [...c.history]
         .reverse()
-        .map(
-          (h) =>
-            `<div class="timeline">${date(h.date)} · ${esc(h.user)}<p>${esc(stageLabel(h.from || "nuevo"))} → ${esc(stageLabel(h.to))} ${esc(h.reason || "")}</p></div>`,
-        )
+        .map((h) => `<div class="timeline">${date(h.date)} · ${esc(h.user)}<p>${esc(stageLabel(h.from || "nuevo"))} → ${esc(stageLabel(h.to))} ${esc(h.reason || "")}</p></div>`)
         .join(""),
     )}</div>`
   );
@@ -747,7 +778,7 @@ function dashboardBase(report = false) {
       "COCO Inmobiliaria · Resumen del equipo",
       report
         ? btn("Exportar reporte CSV", "report-export")
-        : '<a class="button primary" href="#/clientes">Ver clientes</a>',
+        : '<a class="button primary" href="#/clientes">👥 Ver clientes</a>' + btn("⚡ Proforma rápida", "quick-proforma") + btn("📄 Proforma vacía", "blank-proforma"),
     ) +
     `<div class="welcome-banner"><div><span class="eyebrow">CADA CONTACTO ES UNA OPORTUNIDAD</span><h2>¡Vamos por tu próxima venta! <span aria-hidden="true">👋</span></h2><p>Organiza tus clientes, acompaña sus decisiones y encuentra su próximo hogar.</p></div><span class="welcome-icon" aria-hidden="true">🏡</span></div><div class="stats">${stats.map(([l, v], i) => `<div class="card stat"><span class="stat-icon" aria-hidden="true">${["👥", "🌱", "⭐", "🔥", "📅", "✅", "🤝", "🏡", "🔔", "📈"][i]}</span><small>${l}</small><strong>${v}</strong></div>`).join("")}</div><div class="grid">${card(
       "Clientes captados por semana",
@@ -884,12 +915,12 @@ function followupsOriginal() {
     ) +
     card(
       "Plantillas de WhatsApp",
-      Object.entries({ ...DEFAULT_TEMPLATES, ...s().templates })
+      Object.entries({ ...DEFAULT_TEMPLATES, ...s().templates }).filter(([k]) => !k.startsWith("__"))
         .map(
           ([k, v]) =>
-            `<div class="timeline"><b>${esc(k)}</b><p>${esc(v)}</p>${btn("Editar", "template", k)}</div>`,
+            `<div class="timeline"><b>${esc(k)}</b><p>${esc(typeof v === "string" ? v : v.text)}</p>${btn("Editar", "template", k)}</div>`,
         )
-        .join(""),
+        .join("") + btn("✍️ Nuevo mensaje guardado", "template-new"),
     )
   );
 }
@@ -904,7 +935,7 @@ function projects() {
       .projects.map((p) =>
         card(
           p.name,
-          `<span class="badge">${esc(p.type)}</span><h3>${money(p.price)}</h3><p>${p.area} m² · ${esc(p.location)}</p><p>${esc(p.services.join(" · "))}</p><small>${p.financing ? "Con financiamiento" : "Sin financiamiento"} · ${esc(p.purposes.join(", "))}</small><p>${btn("Editar proyecto", "project", p.id)}</p>`,
+          `<div class="project-card-content">${p.imagePath ? `<img data-media-path="${esc(p.imagePath)}" alt="Imagen referencial de ${esc(p.name)}">` : '<div class="project-placeholder" aria-hidden="true">🏘️</div>'}<div><span class="badge">${esc(p.type)}</span><h3>${money(p.price)}</h3><p>${p.area} m² · ${esc(p.location)}</p><p>${esc(p.services.join(" · "))}</p><small>${p.financing ? "Con financiamiento" : "Sin financiamiento"} · ${esc(p.purposes.join(", "))}</small><p>${btn("Editar proyecto", "project", p.id)}</p></div></div>`,
         ),
       )
       .join("")}</div>`
@@ -1005,8 +1036,10 @@ function render() {
     )
     .join(
       "",
-    )}</nav><div class="account"><p>${esc(backend.account.name)}</p><small>${backend.account.role === "admin" ? "Administrador" : "Asesor"}</small><p>${btn("Cerrar sesión", "logout")}</p></div></aside><div class="workspace"><header class="topbar"><span><b>COCO</b> / Espacio de trabajo</span><span><span class="session-chip ${backend.demo ? "demo" : ""}">${backend.demo ? "Demo · datos ficticios" : "Sesión Supabase"}</span> ${btn("Salir", "logout")}</span></header><main class="content">${p === "/" ? dashboard() : p === "/clientes" ? clientsPage() : p.startsWith("/clientes/") ? detail(p.split("/")[2]) : p === "/embudo" ? funnel() : p === "/visitas" ? visits() : p === "/seguimientos" ? followups() : p === "/proyectos" ? projects() : p === "/reportes" ? reportsPage() : p === "/verificacion" ? verification() : p === "/usuarios" ? team() : accountPage()}</main></div></div>`;
+    )}</nav><div class="account"><p>${esc(backend.account.name)}</p><small>${backend.account.role === "admin" ? "Administrador" : "Asesor"}</small><p>${btn("Cerrar sesión", "logout")}</p></div></aside><div class="workspace"><header class="topbar"><span><b>COCO</b> / Espacio de trabajo</span><span><span class="session-chip ${backend.demo ? "demo" : ""}">${backend.demo ? "Demo · datos ficticios" : "Sesión Supabase"}</span> ${"Notification" in window && Notification.permission !== "granted" ? btn("🔔 Activar avisos", "enable-notifications") : ""} ${btn("Salir", "logout")}</span></header><main class="content">${p === "/" ? dashboard() : p === "/clientes" ? clientsPage() : p.startsWith("/clientes/") ? detail(p.split("/")[2]) : p === "/embudo" ? funnel() : p === "/visitas" ? visits() : p === "/seguimientos" ? followups() : p === "/proyectos" ? projects() : p === "/reportes" ? reportsPage() : p === "/verificacion" ? verification() : p === "/usuarios" ? team() : accountPage()}</main></div></div>`;
   wireForms();
+  for (const img of root.querySelectorAll("img[data-media-path]"))
+    mediaUrl(img.dataset.mediaPath).then((url) => { if (img.isConnected) img.src = url; }).catch(() => { img.alt = "Imagen no disponible"; });
 }
 function move(id, to) {
   let reason;
@@ -1065,7 +1098,34 @@ document.addEventListener("click", async (e) => {
     else if (a === "project") projectForm(id);
     else if (a === "visit") visitForm(id);
     else if (a === "follow") followForm();
-    else if (a === "archive") crm.toggleArchive(id);
+    else if (a === "archive") {
+      const c = s().clients.find((x) => x.id === id);
+      const reason = prompt(c?.archived ? "Motivo de reactivación (opcional)" : "Motivo de baja (opcional)");
+      if (reason !== null) crm.toggleArchive(id, reason.trim());
+    }
+    else if (a === "document") {
+      showForm("📁 Documento personal", `<p class="wide muted">PDF o imagen. Archivo privado, máximo 8 MB.</p><label class="wide">Archivo<input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/webp" required></label>`, async (fd) => {
+        const file = fd.get("file");
+        const path = await uploadMedia(file, "documents", id);
+        crm.addDocument(id, { name: file.name, path, type: file.type, size: file.size });
+      });
+    }
+    else if (a === "open-document") {
+      const [clientId, docId] = id.split("|");
+      const doc = s().clients.find((c) => c.id === clientId)?.documents?.find((x) => x.id === docId);
+      if (!doc) throw Error("Documento no encontrado.");
+      const url = await mediaUrl(doc.path);
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.target = "_blank"; anchor.rel = "noopener noreferrer"; anchor.click();
+    }
+    else if (a === "quick-proforma") quickProformaForm();
+    else if (a === "blank-proforma") downloadFile(await buildBlankProforma());
+    else if (a === "enable-notifications") {
+      const permission = await Notification.requestPermission();
+      notify(permission === "granted" ? "Avisos de visitas activados en este navegador." : "Los avisos están desactivados en el navegador.");
+      render();
+      checkVisitAlerts();
+    }
     else if (a === "complete") crm.completeFollowUp(id);
     else if (a === "interest") {
       const [cid, interest] = id.split("|"),
@@ -1103,13 +1163,9 @@ document.addEventListener("click", async (e) => {
       filters = { ...s().savedFilters.find((f) => f.name === id).filter };
       render();
     } else if (a === "delete-filter") crm.deleteFilter(id);
-    else if (a === "template") {
-      const v = prompt(
-        "Texto de plantilla. Usa [nombre].",
-        s().templates[id] || DEFAULT_TEMPLATES[id],
-      );
-      if (v !== null) crm.setTemplate(id, v);
-    } else if (a === "export")
+    else if (a === "template") openTemplateEditor(id);
+    else if (a === "template-new") openTemplateEditor();
+    else if (a === "export")
       download(
         visibleClients().map((c) => ({
           Código: c.code,
@@ -1265,6 +1321,28 @@ window.addEventListener("hashchange", () => {
   render();
 });
 window.addEventListener("account-change", render);
+const announcedVisits = new Set();
+function checkVisitAlerts() {
+  if (!backend.account) return;
+  const now = Date.now();
+  for (const visit of s().visits) {
+    const gap = new Date(visit.date).getTime() - now;
+    if (!["Pendiente", "Confirmada"].includes(visit.status) || gap > 30 * 60000 || gap < -10 * 60000 || announcedVisits.has(visit.id + visit.date)) continue;
+    const client = s().clients.find((c) => c.id === visit.clientId);
+    if (!client || client.archived) continue;
+    const advisor = s().advisors.find((a) => a.id === visit.advisorId);
+    if (backend.account.role !== "admin" && advisor && advisor.name !== backend.account.name) continue;
+    announcedVisits.add(visit.id + visit.date);
+    const message = `${client.name} · ${date(visit.date)} · ${visit.location}`;
+    notify("🔔 Visita próxima: " + message);
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        const notification = new Notification("🔔 Visita próxima · COCO", { body: message, tag: "coco-visit-" + visit.id });
+        notification.onclick = () => { window.focus(); location.hash = "/clientes/" + client.id; notification.close(); };
+      } catch { /* El aviso dentro del CRM sigue disponible. */ }
+    }
+  }
+}
 try {
   await backend.init();
   if (backend.account?.role) await backend.load();
@@ -1272,6 +1350,8 @@ try {
   notify(e.message);
 }
 render();
+checkVisitAlerts();
+setInterval(checkVisitAlerts, 60000);
 setInterval(async () => {
   if (
     backend.account &&
@@ -1282,6 +1362,7 @@ setInterval(async () => {
   ) {
     try {
       await backend.load();
+      checkVisitAlerts();
     } catch (e) {
       notify("No se pudo actualizar: " + e.message);
     }

@@ -627,11 +627,27 @@ export const crm = {
       ),
     }));
   },
-  toggleArchive(id) {
+  toggleArchive(id, reason = "") {
+    const target = state.clients.find((c) => c.id === id);
+    if (!target) throw Error("Cliente no encontrado.");
+    const archived = !target.archived;
+    const now = iso(new Date());
     set((s) => ({
       ...s,
-      clients: s.clients.map((c) => (c.id === id ? { ...c, archived: !c.archived } : c)),
+      clients: s.clients.map((c) => (c.id === id ? {
+        ...c, archived,
+        interactions: [...c.interactions, { date: now, type: archived ? "Baja" : "Reactivación", text: `${CURRENT_USER} ${archived ? "dio de baja" : "reactivó"} al cliente.${reason ? " Motivo: " + reason : ""}` }],
+      } : c)),
     }));
+  },
+  addDocument(id, document) {
+    if (!state.clients.some((c) => c.id === id)) throw Error("Cliente no encontrado.");
+    const now = iso(new Date());
+    set((s) => ({ ...s, clients: s.clients.map((c) => c.id === id ? {
+      ...c,
+      documents: [...(c.documents || []), { ...document, id: uid("d"), uploadedAt: now }],
+      interactions: [...c.interactions, { date: now, type: "Documento", text: `Documento personal cargado: ${document.name}` }],
+    } : c) }));
   },
   addInteraction(id, type, text) {
     const now = iso(new Date());
@@ -723,8 +739,13 @@ export const crm = {
     set((s) => ({ ...s, savedFilters: s.savedFilters.filter((f) => f.name !== name) }));
   },
   setTemplate(k, v) {
-    if (currentRole !== "admin") throw new Error("Solo administradores pueden cambiar plantillas.");
+    if (!["admin", "asesor"].includes(currentRole)) throw Error("Sin autorización.");
+    if (!k || k.startsWith("__") || k.length > 80) throw Error("Nombre de plantilla inválido.");
     set((s) => ({ ...s, templates: { ...s.templates, [k]: v } }));
+  },
+  saveMessageImage(image) {
+    if (!["admin", "asesor"].includes(currentRole)) throw Error("Sin autorización.");
+    set((s) => ({ ...s, templates: { ...s.templates, __images: [...(s.templates.__images || []), image] } }));
   },
 };
 /* ---------- Export ---------- */

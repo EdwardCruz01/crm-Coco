@@ -19,3 +19,20 @@ test('asesor accede al prospecto desde clientes y a la nueva verificación',asyn
  location.hash='/verificacion';await tick();assert.equal(document.querySelector('.prospect-dialog').open,false);assert.ok(document.querySelector('#identity-form'));assert.ok(document.querySelector('.photo-drop'));assert.ok(document.querySelector('#identity-result'));
  document.querySelector('[data-action="verification-mode"][data-id="dni"]').click();await tick();assert.ok(document.querySelector('.dni-provider'));assert.equal(document.querySelector('.photo-drop'),null);
 });
+test('admin ve proformas, imagen de proyecto y documentos personales',async()=>{
+ location.hash='/auth';await tick();
+ const f=document.querySelector('#auth');f.elements.email.value='admin';f.elements.password.value='1234';await f.onsubmit({preventDefault(){},currentTarget:f});await tick();
+ assert.ok(document.querySelector('[data-action="quick-proforma"]'));
+ assert.ok(document.querySelector('[data-action="blank-proforma"]'));
+ document.querySelector('[data-action="quick-proforma"]').click();
+ assert.ok(document.querySelector('#modal [name="name"]'));
+ document.querySelector('#modal [data-action="close"]').click();
+ location.hash='/proyectos';await tick();
+ document.querySelector('[data-action="project"]').click();
+ assert.ok(document.querySelector('#modal [name="image"]'));
+ document.querySelector('#modal [data-action="close"]').click();
+ location.hash='/clientes';await tick();
+ document.querySelector('a[href^="#/clientes/"]').click();await tick();
+ assert.ok(document.querySelector('.client-detail-grid [data-action="document"]'));
+ assert.ok(document.querySelector('[data-action="archive"]'));
+});

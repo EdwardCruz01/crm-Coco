@@ -18,11 +18,22 @@ backend.enterDemo('admin','1234');
 const cid=useCrm().clients[0].id;
 test('WhatsApp ofrece plantillas y prospecto, y pasar al editor no lo cierra',async()=>{
  openContact(cid);let d=document.querySelector('dialog');
+ assert.ok(d.querySelector('#new-message'));
+ assert.ok(d.querySelector('#contact-upload'));
+ assert.ok(d.querySelector('#contact-image'));
+ assert.ok(d.querySelector('#share-contact-image'));
  const choice=d.querySelector('#contact-choice');assert.ok([...choice.options].some(o=>o.text==='Enviar prospecto'));
  assert.ok(d.querySelector('#contact-text').value.includes(useCrm().clients[0].name));
  choice.value='__prospect__';change(choice);assert.equal(d.querySelector('#contact-message').hidden,true);assert.equal(d.querySelector('#contact-prospect').hidden,false);
  d.querySelector('[data-edit]').click();await tick();
  assert.ok(d.open);assert.ok(d.querySelector('#prospect-form'));assert.equal(d.querySelector('[name=fullName]').value,useCrm().clients[0].name);
+});
+test('desde contacto se puede abrir el editor de mensajes guardados',async()=>{
+ openContact(cid);
+ document.querySelector('#new-message').click();
+ await tick();
+ assert.ok(document.querySelector('#template-form'));
+ assert.ok(document.querySelector('#template-form [name="image"]'));
 });
 test('editor adapta campos de copago y departamento, guarda vacíos y se puede reabrir',async()=>{
  openProspect(cid);const d=document.querySelector('dialog'),f=d.querySelector('form');
@@ -40,6 +51,8 @@ test('editor adapta campos de copago y departamento, guarda vacíos y se puede r
  for(const channel of ['TikTok','Facebook','Marketplace','Adds','Referido'])assert.equal(next.querySelector(`[name="channels"][value="${channel}"]`).checked,true);
  next.elements.projectId.value='p1';change(next.elements.projectId);assert.equal(next.querySelector('[data-prospect-field=level]').hidden,true);
  next.elements.jointPurchase.value='No';change(next.elements.jointPurchase);assert.equal(next.querySelector('[data-prospect-field=jointName]').hidden,true);
+ next.elements.financed.value='Sí';change(next.elements.financed);assert.equal(next.querySelector('[data-prospect-field=financeCount]').hidden,false);
+ next.elements.financed.value='No';change(next.elements.financed);assert.equal(next.querySelector('[data-prospect-field=financeCount]').hidden,true);
  d.close();await tick();
 });
 test('facial muestra previsualización, requiere consentimiento y no almacena la foto',async()=>{

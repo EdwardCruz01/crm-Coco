@@ -2,6 +2,8 @@
 
 Actualización 18/11/2026: prospectos editables y PDF sobre la base COCO, selección de mensajes o prospecto desde WhatsApp, y nueva interfaz facial/DNI. Ver `PROSPECTOS-Y-VERIFICACION.md` para funcionamiento y límites de verificación.
 
+Actualización 02/12/2026: mensajes guardados con imágenes, biblioteca de imágenes, documentos personales privados, imágenes de proyectos, baja y reactivación con historial, proformas rápida y vacía con RUC 15610799202, y avisos de visitas próximas. La migración `20261202000100_media.sql` ya se aplicó al proyecto Supabase vinculado.
+
 Aplicación principal adaptada en esta raíz a HTML, CSS y JavaScript ES Modules. Sin React, JSX, TypeScript ni TanStack en la aplicación activa.
 
 ## Iniciar
@@ -18,6 +20,7 @@ Para una demostración independiente: `npm run demo` y abrir http://127.0.0.1:51
 - `js/app.js`: pantallas, navegación y eventos DOM.
 - `js/store.js`: reglas de negocio portadas del CRM original.
 - `js/backend.js`: Supabase Auth, perfiles, carga paginada y persistencia por lotes.
+- `js/media.js`: carga y acceso temporal a imágenes y documentos en un bucket privado.
 - `js/config.js`: URL y clave publicable de Supabase.
 - `css/polish.css`: apariencia naranja, emojis accesibles, tarjetas y acceso de bienvenida.
 - `supabase/setup`: esquema sin datos demo, RLS, almacenamiento privado e integridad.
@@ -35,4 +38,6 @@ Ejecutar `npm test` y `npm run build` para verificar. La compilación rechaza cl
 
 Para alojamiento estático usar únicamente `dist/`. `vercel.json` configura esa carpeta como salida; subir el código a GitHub no publica por sí mismo una web. Antes del lanzamiento, establecer el dominio HTTPS real en las redirecciones de Supabase Auth y comprobar la recuperación de contraseña por correo.
 
-Límites heredados: facial demostrativo, DNI sin proveedor, documentos del cliente sin carga implementada y última escritura prevalece al editar simultáneamente el mismo registro. La exportación Excel es HTML `.xls`, como en el original. No se mantienen los proveedores propietarios de acceso de Lovable: se utiliza Supabase Auth.
+Los avisos de visita aparecen 30 minutos antes en el CRM abierto; las notificaciones del sistema requieren permiso y un navegador compatible. Para avisar con el navegador cerrado se necesitaría un servicio de envío push adicional. En WhatsApp, el archivo se comparte directamente cuando el dispositivo admite Web Share; en otros equipos se descarga para adjuntarlo manualmente.
+
+Límites heredados: facial demostrativo, DNI sin proveedor y última escritura prevalece al editar simultáneamente el mismo registro. La exportación Excel es HTML `.xls`, como en el original. No se mantienen los proveedores propietarios de acceso de Lovable: se utiliza Supabase Auth.

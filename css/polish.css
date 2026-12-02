@@ -475,6 +475,26 @@ dialog footer {
     padding: 25px;
   }
 }
+.client-detail-grid { align-items: start; }
+.client-detail-grid > .card {
+  max-height: 420px;
+  min-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.project-card-content { display: grid; grid-template-columns: 115px minmax(0, 1fr); gap: 16px; align-items: start; }
+.project-card-content img, .project-placeholder { width: 115px; height: 115px; border-radius: 12px; object-fit: cover; background: #fff2e5; }
+.project-placeholder { display: grid; place-items: center; font-size: 42px; }
+.contact-media { border: 1px solid #f1d8bf; border-radius: 14px; padding: 15px; margin: 15px 0; background: #fffaf5; }
+.contact-media img { display: block; max-width: 100%; max-height: 180px; margin: 12px 0; border-radius: 10px; object-fit: contain; }
+.contact-media img[hidden] { display: none; }
+.document-list { margin-top: 12px; }
+@media (max-width: 650px) {
+  .project-card-content { grid-template-columns: 90px minmax(0, 1fr); }
+  .project-card-content img, .project-placeholder { width: 90px; height: 90px; }
+  .client-detail-grid > .card { max-height: 380px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

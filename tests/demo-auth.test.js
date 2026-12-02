@@ -25,7 +25,7 @@ test('asesor / 1234 conserva los límites del asesor',async()=>{
  assert.equal(canAccess(backend.account.role,'/clientes'),true);
  assert.equal(canAccess(backend.account.role,'/usuarios'),false);
  assert.throws(()=>crm.saveProject(useCrm().projects[0]),/administradores/);
- assert.throws(()=>crm.setTemplate('Visita','No permitido'),/administradores/);
+ assert.doesNotThrow(()=>crm.setTemplate('Visita',{text:'Hola [nombre]',imagePath:''}));
  await backend.logout();
 });
 test('rechaza claves y usuarios incorrectos sin iniciar sesión',()=>{

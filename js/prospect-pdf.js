@@ -1,8 +1,9 @@
 import { normalizeProspect } from "./prospect-model.js";
 // Constructor inyectable para reutilizar exactamente el mismo PDF en navegador y pruebas.
-export function createProspectPdf(jsPDF, input, background) {
+export function createProspectPdf(jsPDF, input, background, options = {}) {
   const p = normalizeProspect(input),
     doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+  if (options.showAll) p.financed = "";
   const left = 13,
     width = 184,
     top = 65,
@@ -11,6 +12,10 @@ export function createProspectPdf(jsPDF, input, background) {
   const date = (s) => (s ? s.split("-").reverse().join("/") : "");
   function page() {
     doc.addImage(background, "PNG", 0, 0, 210, 297, "coco-base", "FAST");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(8, 45, 70);
+    doc.text("RUC del titular: 15610799202", 197, 61, { align: "right" });
     y = top;
   }
   function ensure(h) {
@@ -46,13 +51,13 @@ export function createProspectPdf(jsPDF, input, background) {
     }
     let offset = 0;
     const count = Math.max(1, ...parts.map((c) => c.lines.length));
-    const fullHeight = Math.max(10, 5.6 + count * 3.5);
+    const fullHeight = options.showAll ? 8 : Math.max(10, 5.6 + count * 3.5);
     if (fullHeight <= bottom - top) ensure(fullHeight);
     while (offset < count) {
       ensure(10);
       const capacity = Math.max(1, Math.floor((bottom - y - 5.6) / 3.5));
       const take = Math.min(count - offset, capacity),
-        h = Math.max(10, 5.6 + take * 3.5);
+        h = options.showAll ? 8 : Math.max(10, 5.6 + take * 3.5);
       let x = left;
       for (const c of parts) {
         doc.setDrawColor(234, 184, 139);
@@ -129,12 +134,14 @@ export function createProspectPdf(jsPDF, input, background) {
     ["CUOTA", p.fractionAmount],
     ["FECHA DE INICIO DE PAGO", date(p.fractionStart), 2],
   ]);
-  row([
-    ["CUOTAS FINANCIADAS", p.financeCount],
-    ["TEM / TEA", [p.rateType, p.rate ? p.rate + "%" : ""].filter(Boolean).join(" ")],
-    ["CUOTA", p.financeAmount],
-    ["FECHA DE INICIO DE PAGO", date(p.financeStart)],
-  ]);
+  row([["COMPRA FINANCIADA", p.financed]]);
+  if (p.financed === "Sí" || options.showAll)
+    row([
+      ["CUOTAS FINANCIADAS", p.financeCount],
+      ["TEM / TEA", [p.rateType, p.rate ? p.rate + "%" : ""].filter(Boolean).join(" ")],
+      ["CUOTA", p.financeAmount],
+      ["FECHA DE INICIO DE PAGO", date(p.financeStart)],
+    ]);
   section("¿CÓMO SE ENTERÓ DEL PROYECTO?");
   row([["CANALES SELECCIONADOS", p.channels.join("  /  ")]]);
   row([
@@ -183,4 +190,58 @@ export async function buildProspectFile(prospect, code = "cliente") {
     `Prospecto-COCO-${String(code).replace(/[^a-z0-9-]/gi, "_")}.pdf`,
     { type: "application/pdf" },
   );
+}
+
+export async function buildBlankProforma() {
+  const [{ jsPDF }, response] = await Promise.all([
+    import("/vendor/jspdf.js"),
+    fetch("/public/prospectos/base-coco.png"),
+  ]);
+  if (!response.ok) throw Error("No se pudo cargar la base de la proforma.");
+  const background = new Uint8Array(await response.arrayBuffer());
+  const doc = createProspectPdf(jsPDF, {}, background, { showAll: true });
+  return new File([doc.output("blob")], "Proforma-COCO-vacia.pdf", { type: "application/pdf" });
+}
+
+export async function buildQuickProforma(values) {
+  const { jsPDF } = await import("/vendor/jspdf.js");
+  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  doc.setFillColor(8, 44, 68);
+  doc.rect(0, 0, 210, 43, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(24);
+  doc.text("COCO INMOBILIARIA", 14, 21);
+  doc.setFontSize(11);
+  doc.text("PROFORMA RÁPIDA", 14, 32);
+  doc.setFontSize(9);
+  doc.text("RUC del titular: 15610799202", 195, 32, { align: "right" });
+  let y = 53;
+  const fields = [
+    ["Cliente", values.name], ["DNI", values.dni], ["Teléfono", values.phone],
+    ["Proyecto", values.project], ["Tipo de inmueble", values.type],
+    ["Ubicación", values.location], ["Metraje (m²)", values.area],
+    ["Precio referencial", values.price], ["Inicial / abono", values.deposit],
+    ["Modalidad de pago", values.payment], ["Observación", values.observation],
+  ];
+  for (const [label, value] of fields) {
+    const lines = doc.splitTextToSize(String(value || " "), 113);
+    const height = Math.max(14, 8 + lines.length * 4);
+    doc.setDrawColor(239, 211, 184);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(14, y, 182, height, 2, 2, "S");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(135, 70, 29);
+    doc.text(label, 18, y + 8);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(28, 42, 51);
+    doc.text(lines, 79, y + 8);
+    y += height + 3;
+    if (y > 265) { doc.addPage(); y = 20; }
+  }
+  doc.setFontSize(8);
+  doc.setTextColor(110);
+  doc.text("COCO Inmobiliaria · Información referencial sujeta a confirmación", 14, 287);
+  return new File([doc.output("blob")], "Proforma-COCO-rapida.pdf", { type: "application/pdf" });
 }
