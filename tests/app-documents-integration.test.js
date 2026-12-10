@@ -34,6 +34,10 @@ test('admin ve proformas, imagen de proyecto y documentos personales',async()=>{
  location.hash='/proyectos';await tick();
  document.querySelector('[data-action="project"]').click();
  assert.ok(document.querySelector('#modal [name="image"]'));
+ assert.ok(document.querySelector('#modal [name="photos"][multiple]'));
+ assert.ok(document.querySelector('#modal [name="panoramas"][multiple]'));
+ assert.ok(document.querySelector('#modal [name="description"]'));
+ assert.ok(document.querySelector('#modal #project-cover-preview'));
  const projectForm=document.querySelector('#modal form');
  projectForm.elements.name.value='Proyecto visual QA';
  projectForm.elements.price.value='90000';
@@ -42,6 +46,7 @@ test('admin ve proformas, imagen de proyecto y documentos personales',async()=>{
  await projectForm.onsubmit({preventDefault(){},submitter:projectForm.querySelector('button.primary'),target:projectForm});
  assert.equal(document.querySelector('#modal .error')?.textContent || '', '');
  assert.ok(document.querySelector('.project-card-content'));
+ assert.ok(document.querySelector('[data-action="project-link"]'));
  location.hash='/clientes';await tick();
  document.querySelector('a[href^="#/clientes/"]').click();await tick();
  assert.ok(document.querySelector('.client-detail-grid [data-action="document"]'));

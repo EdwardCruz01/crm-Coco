@@ -486,6 +486,19 @@ dialog footer {
 .project-card-content { display: grid; grid-template-columns: 115px minmax(0, 1fr); gap: 16px; align-items: start; }
 .project-card-content img, .project-placeholder { width: 115px; height: 115px; border-radius: 12px; object-fit: cover; background: #fff2e5; }
 .project-placeholder { display: grid; place-items: center; font-size: 42px; }
+.project-share-actions { display: flex; gap: 7px; flex-wrap: wrap; margin: 15px 0 8px; }
+.project-share-actions button { font-size: 11px; }
+.project-media-field { border: 1px solid #efd9c4; border-radius: 14px; padding: 15px; background: #fff9f3; }
+.project-media-field > b { display: block; margin-bottom: 4px; }
+.project-media-field > p { margin: 0 0 12px; color: #786c63; font-size: 12px; }
+.project-media-field > input[type="file"] { width: 100%; }
+.project-preview-grid { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+.project-preview-grid img { width: 108px; height: 88px; display: block; object-fit: cover; border-radius: 9px; background: #f5e1cd; }
+.project-existing-thumb, .project-new-thumb { display: grid; gap: 6px; max-width: 130px; align-content: start; }
+.project-existing-thumb label { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+.project-existing-thumb button, .project-new-thumb button { padding: 5px 7px; font-size: 11px; }
+.project-panorama-viewer { width: 100%; height: 270px; border-radius: 10px; overflow: hidden; margin-top: 12px; }
+.project-panorama-viewer[hidden] { display: none; }
 .contact-media { border: 1px solid #f1d8bf; border-radius: 14px; padding: 15px; margin: 15px 0; background: #fffaf5; }
 .contact-media img { display: block; max-width: 100%; max-height: 180px; margin: 12px 0; border-radius: 10px; object-fit: contain; }
 .contact-media img[hidden] { display: none; }

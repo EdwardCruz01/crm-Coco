@@ -31,6 +31,7 @@ import {
 import { openProspect, openProspectPreview, openContact, openTemplateEditor } from "./prospect-ui.js";
 import { buildBlankProforma, buildQuickProforma } from "./prospect-pdf.js";
 import { uploadMedia, mediaUrl } from "./media.js";
+import { optimizeProjectImage, validateProjectFile, validatePanoramaImage, assertProjectMediaLimits, MAX_PROJECT_PHOTOS, MAX_PROJECT_PANORAMAS, PANORAMA_STRINGS, loadPanoramaLibrary } from "./project-media.js";
 import { config } from "./config.js";
 const root = document.querySelector("#app"),
   modal = document.querySelector("#modal");
@@ -488,8 +489,10 @@ function quickProformaForm() {
 }
 function projectForm(id) {
   const p = s().projects.find((x) => x.id === id) || {};
+  const photos = Array.isArray(p.photos) ? p.photos : [];
+  const panoramas = Array.isArray(p.panoramas) ? p.panoramas : [];
   showForm(
-    "Proyecto",
+    id ? "Editar proyecto" : "Nuevo proyecto",
     field("name", "Nombre", p.name, "text", null, true) +
       field("type", "Tipo", p.type, "text", PROPERTY_TYPES) +
       field("price", "Precio", p.price, "number", null, true) +
@@ -498,14 +501,36 @@ function projectForm(id) {
       field("services", "Servicios separados por coma", p.services?.join(", ")) +
       field("purposes", "Finalidades separadas por coma", p.purposes?.join(", ")) +
       field("financing", "Financiamiento", p.financing ? "Sí" : "No", "text", ["Sí", "No"]) +
-      `<label class="wide">🖼️ Imagen referencial<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>${p.imagePath ? '<small class="wide">La imagen actual se conserva si no eliges otra.</small>' : ''}`,
+      `<label class="wide">Descripción para compartir<textarea name="description" maxlength="3000" rows="4" placeholder="Cuenta qué hace especial a este proyecto…">${esc(p.description || "")}</textarea></label>` +
+      `<div class="wide project-media-field"><b>🖼️ Portada del proyecto</b><p>También aparece en la tarjeta del CRM.</p><input name="image" type="file" accept="image/jpeg,image/png,image/webp"><div id="project-cover-preview" class="project-preview-grid">${p.imagePath ? `<img data-media-path="${esc(p.imagePath)}" alt="Portada actual">` : ""}</div></div>` +
+      `<div class="wide project-media-field"><b>📷 Fotos adicionales · máximo ${MAX_PROJECT_PHOTOS}</b><p>Se mostrarán en la presentación compartida.</p><div class="project-preview-grid">${photos.map((path, i) => `<div class="project-existing-thumb"><img data-media-path="${esc(path)}" alt="Foto ${i + 1}"><label><input type="checkbox" name="removePhoto" value="${esc(path)}"> Quitar</label></div>`).join("")}</div><input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple><div id="project-photo-preview" class="project-preview-grid"></div></div>` +
+      `<div class="wide project-media-field"><b>🌐 Imágenes 360 · máximo ${MAX_PROJECT_PANORAMAS}</b><p>Usa panoramas equirectangulares de proporción 2:1.</p><div class="project-preview-grid">${panoramas.map((path, i) => `<div class="project-existing-thumb"><img data-media-path="${esc(path)}" alt="Panorama ${i + 1}"><label><input type="checkbox" name="removePanorama" value="${esc(path)}"> Quitar</label><button type="button" data-preview-path="${esc(path)}">Ver 360</button></div>`).join("")}</div><input name="panoramas" type="file" accept="image/jpeg,image/png,image/webp" multiple><div id="project-panorama-preview" class="project-preview-grid"></div><div id="project-panorama-viewer" class="project-panorama-viewer" hidden></div></div><small id="project-upload-status" class="wide" role="status"></small>`,
     async (fd) => {
-      const file = fd.get("image");
-      const project = Object.fromEntries(fd);
+      const project = { ...p, ...Object.fromEntries(fd) };
+      const coverFile = fd.get("image");
+      const newPhotos = fd.getAll("photos").filter((file) => file.size);
+      const newPanoramas = fd.getAll("panoramas").filter((file) => file.size);
+      const keptPhotos = photos.filter((path) => !fd.getAll("removePhoto").includes(path));
+      const keptPanoramas = panoramas.filter((path) => !fd.getAll("removePanorama").includes(path));
+      assertProjectMediaLimits(keptPhotos.length + newPhotos.length, keptPanoramas.length + newPanoramas.length);
       delete project.image;
+      delete project.photos;
+      delete project.panoramas;
+      delete project.removePhoto;
+      delete project.removePanorama;
       project.id = id || crypto.randomUUID();
       project.imagePath = p.imagePath || "";
-      if (file?.size) project.imagePath = await uploadMedia(file, "projects", project.id);
+      const status = modal.querySelector("#project-upload-status");
+      const upload = async (file, panorama) => {
+        status.textContent = `Optimizando y subiendo ${file.name}…`;
+        return uploadMedia(await optimizeProjectImage(file, panorama), "projects", project.id);
+      };
+      if (coverFile?.size) project.imagePath = await upload(coverFile, false);
+      project.photos = [...keptPhotos];
+      for (const file of newPhotos) project.photos.push(await upload(file, false));
+      project.panoramas = [...keptPanoramas];
+      for (const file of newPanoramas) project.panoramas.push(await upload(file, true));
+      status.textContent = "Guardando proyecto…";
       project.price = Number(project.price);
       project.area = Number(project.area);
       project.services = project.services
@@ -520,6 +545,57 @@ function projectForm(id) {
       crm.saveProject(project);
     },
   );
+  const coverInput = modal.querySelector('[name="image"]');
+  const photoInput = modal.querySelector('[name="photos"]');
+  const panoramaInput = modal.querySelector('[name="panoramas"]');
+  const objectUrls = new Set();
+  let previewViewer;
+  const showPanorama = async (url) => {
+    const container = modal.querySelector("#project-panorama-viewer");
+    container.hidden = false;
+    const library = await loadPanoramaLibrary();
+    previewViewer?.destroy();
+    container.replaceChildren();
+    previewViewer = library.viewer(container, { type: "equirectangular", panorama: url, autoLoad: true, hfov: 100, crossOrigin: "anonymous", strings: PANORAMA_STRINGS });
+  };
+  async function previewFiles(input, target, max, existing, isPanorama = false) {
+    const files = [...input.files];
+    try {
+      for (const file of files) validateProjectFile(file);
+      if (isPanorama) for (const file of files) await validatePanoramaImage(file);
+      if (!target.isConnected) return;
+      const removed = modal.querySelectorAll(`[name="${isPanorama ? "removePanorama" : "removePhoto"}"]:checked`).length;
+      if (existing - removed + files.length > max) throw Error(`Selecciona hasta ${max} ${isPanorama ? "panoramas" : "fotos"} en total.`);
+      target.replaceChildren();
+      files.forEach((file, index) => {
+        const url = URL.createObjectURL(file);
+        objectUrls.add(url);
+        const item = document.createElement("div"); item.className = "project-new-thumb";
+        const img = document.createElement("img"); img.src = url; img.alt = `Vista previa de ${file.name}`;
+        item.append(img);
+        if (isPanorama) {
+          const button = document.createElement("button"); button.type = "button"; button.textContent = `Ver 360 · ${index + 1}`;
+          button.onclick = () => showPanorama(url).catch((error) => modal.querySelector(".error").textContent = error.message);
+          item.append(button);
+        }
+        target.append(item);
+      });
+      modal.querySelector(".error").textContent = "";
+    } catch (error) {
+      input.value = "";
+      target.replaceChildren();
+      modal.querySelector(".error").textContent = error.message;
+    }
+  }
+  coverInput.onchange = () => previewFiles(coverInput, modal.querySelector("#project-cover-preview"), 1, 0);
+  photoInput.onchange = () => previewFiles(photoInput, modal.querySelector("#project-photo-preview"), MAX_PROJECT_PHOTOS, photos.length);
+  panoramaInput.onchange = () => previewFiles(panoramaInput, modal.querySelector("#project-panorama-preview"), MAX_PROJECT_PANORAMAS, panoramas.length, true);
+  modal.querySelectorAll("[data-preview-path]").forEach((button) => button.onclick = async () => {
+    try { await showPanorama(await mediaUrl(button.dataset.previewPath)); }
+    catch (error) { modal.querySelector(".error").textContent = error.message; }
+  });
+  modal.querySelectorAll("img[data-media-path]").forEach((img) => mediaUrl(img.dataset.mediaPath).then((url) => { if (img.isConnected) img.src = url; }).catch(() => { img.alt = "Imagen no disponible"; }));
+  modal.addEventListener("close", () => { previewViewer?.destroy(); for (const url of objectUrls) URL.revokeObjectURL(url); }, { once: true });
 }
 function visitForm(id) {
   const v = s().visits.find((x) => x.id === id) || {};
@@ -961,11 +1037,16 @@ function projects() {
       .projects.map((p) =>
         card(
           p.name,
-          `<div class="project-card-content">${p.imagePath ? `<img data-media-path="${esc(p.imagePath)}" alt="Imagen referencial de ${esc(p.name)}">` : '<div class="project-placeholder" aria-hidden="true">🏘️</div>'}<div><span class="badge">${esc(p.type)}</span><h3>${money(p.price)}</h3><p>${p.area} m² · ${esc(p.location)}</p><p>${esc(p.services.join(" · "))}</p><small>${p.financing ? "Con financiamiento" : "Sin financiamiento"} · ${esc(p.purposes.join(", "))}</small><p>${btn("Editar proyecto", "project", p.id)}</p></div></div>`,
+          `<div class="project-card-content">${p.imagePath ? `<img data-media-path="${esc(p.imagePath)}" alt="Imagen referencial de ${esc(p.name)}">` : '<div class="project-placeholder" aria-hidden="true">🏘️</div>'}<div><span class="badge">${esc(p.type)}</span><h3>${money(p.price)}</h3><p>${p.area} m² · ${esc(p.location)}</p><p>${esc(p.services.join(" · "))}</p><small>${p.financing ? "Con financiamiento" : "Sin financiamiento"} · ${esc(p.purposes.join(", "))}</small>${p.description ? `<p>${esc(p.description.slice(0, 160))}${p.description.length > 160 ? "…" : ""}</p>` : ""}<div class="project-share-actions">${btn("Editar proyecto", "project", p.id)}${p.shareEnabled !== false && p.shareToken ? btn("🔗 Copiar enlace", "project-link", p.id, "primary") + btn("👁️ Ver presentación", "project-open", p.id) + btn("Desactivar enlace", "project-disable", p.id) + btn("Renovar enlace", "project-renew", p.id) : btn("Activar enlace", "project-enable", p.id)}</div>${backend.demo ? '<small>La demostración usa un enlace local; los enlaces externos requieren Supabase.</small>' : ""}</div></div>`,
         ),
       )
       .join("")}</div>`
   );
+}
+function projectPresentationUrl(project) {
+  const url = new URL("proyecto.html", location.origin + location.pathname);
+  url.searchParams.set("t", project.shareToken);
+  return url.href;
 }
 function verification() {
   return verificationMarkup();
@@ -1127,6 +1208,25 @@ document.addEventListener("click", async (e) => {
     else if (a === "prospect-pdf") await openProspectPreview(id);
     else if (a === "client") clientForm(id);
     else if (a === "project") projectForm(id);
+    else if (["project-link", "project-open", "project-enable", "project-disable", "project-renew"].includes(a)) {
+      const project = s().projects.find((p) => p.id === id);
+      if (!project) throw Error("Proyecto no encontrado.");
+      if (a === "project-enable") crm.setProjectSharing(id, "enable");
+      else if (a === "project-disable") {
+        if (confirm("¿Desactivar el enlace? Quienes lo tengan dejarán de ver la presentación.")) crm.setProjectSharing(id, "disable");
+      } else if (a === "project-renew") {
+        if (confirm("¿Crear un enlace nuevo? El enlace anterior dejará de funcionar.")) crm.setProjectSharing(id, "renew");
+      } else {
+        const url = projectPresentationUrl(project);
+        if (a === "project-open") window.open(url, "_blank", "noopener,noreferrer");
+        else if (navigator.clipboard?.writeText) {
+          try {
+            await navigator.clipboard.writeText(url);
+            notify("Enlace privado copiado. Compártelo solo con las personas deseadas.");
+          } catch { prompt("Copia este enlace privado", url); }
+        } else prompt("Copia este enlace privado", url);
+      }
+    }
     else if (a === "visit") visitForm(id);
     else if (a === "follow") followForm();
     else if (a === "archive") {

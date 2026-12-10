@@ -9,7 +9,7 @@ http
     try {
       let p = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
       if (p === "/") p = "/index.html";
-      if (!/^\/(index\.html|(?:js|css|vendor|public)\/[\w./-]+)$/.test(p) || p.includes("..")) {
+      if (!/^\/(index\.html|proyecto\.html|(?:js|css|vendor|public)\/[\w./-]+)$/.test(p) || p.includes("..")) {
         res.writeHead(404);
         res.end();
         return;

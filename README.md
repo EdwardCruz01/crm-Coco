@@ -6,6 +6,8 @@ Actualización 02/12/2026: mensajes guardados con imágenes, biblioteca de imág
 
 Actualización 10/12/2026: corregida la carga de imagen referencial del proyecto. Los PDF reservan espacio para nota legal, firma y huella; el número del titular aparece sin prefijo al pie. Las cuotas fraccionadas se mantienen cuando la compra no es financiada. El inicio muestra una nota privada por usuario, respaldada por `personal_notes` con RLS. La migración `20261210000100_personal_notes.sql` ya se aplicó en Supabase.
 
+Presentaciones de proyectos: al guardar se genera un enlace único `proyecto.html?t=…`, independiente del acceso al CRM y de la web de la constructora. Cada proyecto admite portada, descripción, cuatro fotos adicionales y dos panoramas 360 equirectangulares 2:1. El formulario muestra vistas previas y permite quitar imágenes anteriores. Pannellum se aloja con la aplicación y carga el visor solo cuando el visitante elige una vista. Las fotos se optimizan en el navegador antes de subirlas. La migración `20261210000200_project_presentations.sql` y la función `project-presentation` ya se aplicaron al proyecto Supabase vinculado.
+
 Aplicación principal adaptada en esta raíz a HTML, CSS y JavaScript ES Modules. Sin React, JSX, TypeScript ni TanStack en la aplicación activa.
 
 ## Iniciar
@@ -23,6 +25,7 @@ Para una demostración independiente: `npm run demo` y abrir http://127.0.0.1:51
 - `js/store.js`: reglas de negocio portadas del CRM original.
 - `js/backend.js`: Supabase Auth, perfiles, carga paginada y persistencia por lotes.
 - `js/media.js`: carga y acceso temporal a imágenes y documentos en un bucket privado.
+- `js/project-media.js`, `proyecto.html` y `js/public-project.js`: optimización, vista previa y presentación compartida de proyectos.
 - `js/config.js`: URL y clave publicable de Supabase.
 - `css/polish.css`: apariencia naranja, emojis accesibles, tarjetas y acceso de bienvenida.
 - `supabase/setup`: esquema sin datos demo, RLS, almacenamiento privado e integridad.
@@ -39,6 +42,8 @@ Dashboard e indicadores; clientes con filtros guardados, archivado, historial, c
 Ejecutar `npm test` y `npm run build` para verificar. La compilación rechaza claves privadas en la configuración pública. Ver `CONEXION-SUPABASE.md` para migraciones y `VALIDACION-SUPABASE.md` para las pruebas remotas realizadas.
 
 Para alojamiento estático usar únicamente `dist/`. `vercel.json` configura esa carpeta como salida; subir el código a GitHub no publica por sí mismo una web. Antes del lanzamiento, establecer el dominio HTTPS real en las redirecciones de Supabase Auth y comprobar la recuperación de contraseña por correo.
+
+Los enlaces de presentación son privados por posesión: cualquier persona con la URL puede abrirlos sin iniciar sesión. Desde la tarjeta del proyecto se puede desactivar o renovar el enlace; al renovar, la URL anterior deja de funcionar. Las imágenes permanecen en un bucket privado y la función pública entrega URLs firmadas durante una hora. Una URL firmada emitida antes de desactivar el enlace conserva su vigencia hasta expirar. Para compartir con otras personas, el CRM debe estar publicado en un dominio accesible: un enlace `localhost` solo funciona en el equipo local. No se publica información de clientes, precios ni datos internos del CRM en la presentación.
 
 Los avisos de visita aparecen 30 minutos antes en el CRM abierto; las notificaciones del sistema requieren permiso y un navegador compatible. Para avisar con el navegador cerrado se necesitaría un servicio de envío push adicional. En WhatsApp, el archivo se comparte directamente cuando el dispositivo admite Web Share; en otros equipos se descarga para adjuntarlo manualmente.
 

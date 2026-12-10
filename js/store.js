@@ -518,7 +518,19 @@ export const crm = {
   saveProject(project) {
     if (currentRole !== "admin")
       throw new Error("Solo administradores pueden gestionar proyectos.");
-    set((s) => ({ ...s, projects: [...s.projects.filter((p) => p.id !== project.id), project] }));
+    const record = { ...project, shareToken: project.shareToken || crypto.randomUUID(), shareEnabled: project.shareEnabled !== false };
+    set((s) => ({ ...s, projects: [...s.projects.filter((p) => p.id !== record.id), record] }));
+  },
+  setProjectSharing(id, mode) {
+    if (currentRole !== "admin") throw Error("Solo administradores pueden gestionar enlaces.");
+    const project = state.projects.find((p) => p.id === id);
+    if (!project) throw Error("Proyecto no encontrado.");
+    const next = { ...project };
+    if (mode === "renew") { next.shareToken = crypto.randomUUID(); next.shareEnabled = true; }
+    else if (mode === "disable") next.shareEnabled = false;
+    else if (mode === "enable") { next.shareToken ||= crypto.randomUUID(); next.shareEnabled = true; }
+    else throw Error("Acción inválida.");
+    crm.saveProject(next);
   },
   resetDemo() {
     if (cloudWrite) throw new Error("La restauración local está desactivada en modo compartido.");
