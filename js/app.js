@@ -35,6 +35,29 @@ import { config } from "./config.js";
 const root = document.querySelector("#app"),
   modal = document.querySelector("#modal");
 let boardMode = "kanban";
+let personalNoteUser = "", personalNoteText = null;
+function personalNoteCard() {
+  return card("📝 Nota para mí", `<p class="muted">Un recordatorio privado que solo aparece en tu cuenta.</p><textarea id="personal-note" maxlength="2000" rows="4" placeholder="Escribe un pendiente o recordatorio personal…">${esc(personalNoteText || "")}</textarea><div class="actions"><button type="button" class="primary" data-action="save-personal-note">Guardar mi nota</button><small id="personal-note-status" role="status"></small></div>`);
+}
+async function hydratePersonalNote() {
+  const input = root.querySelector("#personal-note");
+  if (!input || personalNoteText !== null) return;
+  const id = backend.account.id;
+  try {
+    let value;
+    if (backend.demo) value = localStorage.getItem("coco-personal-note-" + id) || "";
+    else {
+      const { data, error } = await backend.db.from("personal_notes").select("body").eq("user_id", id).maybeSingle();
+      if (error) throw error;
+      value = data?.body || "";
+    }
+    if (backend.account?.id !== id || personalNoteText !== null) return;
+    personalNoteText = value;
+    if (input.isConnected) input.value = value;
+  } catch (error) {
+    if (input.isConnected) root.querySelector("#personal-note-status").textContent = "No se pudo cargar: " + error.message;
+  }
+}
 function dashboard() {
   const c = s().clients.filter((x) => !x.archived),
     now = Date.now();
@@ -447,7 +470,7 @@ function downloadFile(file) {
 function quickProformaForm() {
   showForm(
     "⚡ Proforma rápida",
-    `<p class="wide muted">Completa solo los datos disponibles. El PDF incluirá el RUC del titular.</p>` +
+    `<p class="wide muted">Completa solo los datos disponibles. El PDF incluye nota legal, firma y huella.</p>` +
       field("name", "Apellidos y nombres") + field("dni", "DNI") +
       field("phone", "Celular", "", "tel") +
       `<label>Proyecto<select name="project"><option value="">Sin seleccionar</option>${s().projects.map((p) => option(p.name, p.name, "")).join("")}</select></label>` +
@@ -456,6 +479,9 @@ function quickProformaForm() {
       field("price", "Precio referencial", "", "number") +
       field("deposit", "Inicial / abono", "", "number") +
       field("payment", "Modalidad de pago", "", "text", PAYMENTS) +
+      field("fractionCount", "Cuotas fraccionadas", "", "number") +
+      field("fractionAmount", "Monto por cuota", "", "number") +
+      field("fractionStart", "Inicio de pago", "", "date") +
       field("observation", "Observación", "", "textarea"),
     async (fd) => downloadFile(await buildQuickProforma(Object.fromEntries(fd))),
   );
@@ -475,24 +501,23 @@ function projectForm(id) {
       `<label class="wide">🖼️ Imagen referencial<input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>${p.imagePath ? '<small class="wide">La imagen actual se conserva si no eliges otra.</small>' : ''}`,
     async (fd) => {
       const file = fd.get("image");
-      const next = Object.fromEntries(fd);
-      delete next.image;
-      next.imagePath = p.imagePath || "";
-      if (file?.size) next.imagePath = await uploadMedia(file, "projects", id || "new");
-      const p = next;
-      p.id = id || crypto.randomUUID();
-      p.price = Number(p.price);
-      p.area = Number(p.area);
-      p.services = p.services
+      const project = Object.fromEntries(fd);
+      delete project.image;
+      project.id = id || crypto.randomUUID();
+      project.imagePath = p.imagePath || "";
+      if (file?.size) project.imagePath = await uploadMedia(file, "projects", project.id);
+      project.price = Number(project.price);
+      project.area = Number(project.area);
+      project.services = project.services
         .split(",")
         .map((x) => x.trim())
         .filter(Boolean);
-      p.purposes = p.purposes
+      project.purposes = project.purposes
         .split(",")
         .map((x) => x.trim())
         .filter(Boolean);
-      p.financing = p.financing === "Sí";
-      crm.saveProject(p);
+      project.financing = project.financing === "Sí";
+      crm.saveProject(project);
     },
   );
 }
@@ -592,6 +617,7 @@ function clientsPage() {
         btn("Excel", "export", "xls") +
         btn("+ Registrar cliente", "client", "", "primary"),
     ) +
+    (backend.account?.role === "asesor" ? personalNoteCard() : "") +
     card(
       "Buscar y filtrar",
       `<input id="search" placeholder="Nombre, celular, correo, DNI o código" value="${esc(query)}"><div class="filters">${[
@@ -780,7 +806,7 @@ function dashboardBase(report = false) {
         ? btn("Exportar reporte CSV", "report-export")
         : '<a class="button primary" href="#/clientes">👥 Ver clientes</a>' + btn("⚡ Proforma rápida", "quick-proforma") + btn("📄 Proforma vacía", "blank-proforma"),
     ) +
-    `<div class="welcome-banner"><div><span class="eyebrow">CADA CONTACTO ES UNA OPORTUNIDAD</span><h2>¡Vamos por tu próxima venta! <span aria-hidden="true">👋</span></h2><p>Organiza tus clientes, acompaña sus decisiones y encuentra su próximo hogar.</p></div><span class="welcome-icon" aria-hidden="true">🏡</span></div><div class="stats">${stats.map(([l, v], i) => `<div class="card stat"><span class="stat-icon" aria-hidden="true">${["👥", "🌱", "⭐", "🔥", "📅", "✅", "🤝", "🏡", "🔔", "📈"][i]}</span><small>${l}</small><strong>${v}</strong></div>`).join("")}</div><div class="grid">${card(
+    `<div class="welcome-banner"><div><span class="eyebrow">CADA CONTACTO ES UNA OPORTUNIDAD</span><h2>¡Vamos por tu próxima venta! <span aria-hidden="true">👋</span></h2><p>Organiza tus clientes, acompaña sus decisiones y encuentra su próximo hogar.</p></div><span class="welcome-icon" aria-hidden="true">🏡</span></div>${report ? "" : personalNoteCard()}<div class="stats">${stats.map(([l, v], i) => `<div class="card stat"><span class="stat-icon" aria-hidden="true">${["👥", "🌱", "⭐", "🔥", "📅", "✅", "🤝", "🏡", "🔔", "📈"][i]}</span><small>${l}</small><strong>${v}</strong></div>`).join("")}</div><div class="grid">${card(
       "Clientes captados por semana",
       bars(
         Array.from({ length: 10 }, (_, i) => {
@@ -1026,6 +1052,10 @@ function render() {
     location.hash = "/clientes";
     return;
   }
+  if (personalNoteUser !== backend.account.id) {
+    personalNoteUser = backend.account.id;
+    personalNoteText = null;
+  }
   const title = nav.find((x) => x[0] === p)?.[2] || "Cliente";
   document.title = title + " · COCO";
   root.innerHTML = `<div class="shell"><aside class="sidebar"><div class="brand">COCO<small>INMOBILIARIA</small></div><nav>${nav
@@ -1038,6 +1068,7 @@ function render() {
       "",
     )}</nav><div class="account"><p>${esc(backend.account.name)}</p><small>${backend.account.role === "admin" ? "Administrador" : "Asesor"}</small><p>${btn("Cerrar sesión", "logout")}</p></div></aside><div class="workspace"><header class="topbar"><span><b>COCO</b> / Espacio de trabajo</span><span><span class="session-chip ${backend.demo ? "demo" : ""}">${backend.demo ? "Demo · datos ficticios" : "Sesión Supabase"}</span> ${"Notification" in window && Notification.permission !== "granted" ? btn("🔔 Activar avisos", "enable-notifications") : ""} ${btn("Salir", "logout")}</span></header><main class="content">${p === "/" ? dashboard() : p === "/clientes" ? clientsPage() : p.startsWith("/clientes/") ? detail(p.split("/")[2]) : p === "/embudo" ? funnel() : p === "/visitas" ? visits() : p === "/seguimientos" ? followups() : p === "/proyectos" ? projects() : p === "/reportes" ? reportsPage() : p === "/verificacion" ? verification() : p === "/usuarios" ? team() : accountPage()}</main></div></div>`;
   wireForms();
+  hydratePersonalNote();
   for (const img of root.querySelectorAll("img[data-media-path]"))
     mediaUrl(img.dataset.mediaPath).then((url) => { if (img.isConnected) img.src = url; }).catch(() => { img.alt = "Imagen no disponible"; });
 }
@@ -1120,6 +1151,20 @@ document.addEventListener("click", async (e) => {
     }
     else if (a === "quick-proforma") quickProformaForm();
     else if (a === "blank-proforma") downloadFile(await buildBlankProforma());
+    else if (a === "save-personal-note") {
+      const value = root.querySelector("#personal-note")?.value || "";
+      if (value.length > 2000) throw Error("La nota admite 2000 caracteres como máximo.");
+      b.disabled = true;
+      try {
+        if (backend.demo) localStorage.setItem("coco-personal-note-" + backend.account.id, value);
+        else {
+          const { error } = await backend.db.from("personal_notes").upsert({ user_id: backend.account.id, body: value, updated_at: new Date().toISOString() });
+          if (error) throw error;
+        }
+        personalNoteText = value;
+        root.querySelector("#personal-note-status").textContent = "Guardada para ti.";
+      } finally { b.disabled = false; }
+    }
     else if (a === "enable-notifications") {
       const permission = await Notification.requestPermission();
       notify(permission === "granted" ? "Avisos de visitas activados en este navegador." : "Los avisos están desactivados en el navegador.");
@@ -1255,6 +1300,13 @@ document.addEventListener("change", (e) => {
     if (t.dataset.visitStatus) crm.setVisitStatus(t.dataset.visitStatus, t.value);
   } catch (err) {
     notify(err.message);
+  }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "personal-note") {
+    personalNoteText = e.target.value;
+    const status = root.querySelector("#personal-note-status");
+    if (status) status.textContent = "Sin guardar";
   }
 });
 document.addEventListener("dragstart", (e) => {

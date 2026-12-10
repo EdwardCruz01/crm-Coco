@@ -4,6 +4,8 @@ Actualización 18/11/2026: prospectos editables y PDF sobre la base COCO, selecc
 
 Actualización 02/12/2026: mensajes guardados con imágenes, biblioteca de imágenes, documentos personales privados, imágenes de proyectos, baja y reactivación con historial, proformas rápida y vacía con RUC 15610799202, y avisos de visitas próximas. La migración `20261202000100_media.sql` ya se aplicó al proyecto Supabase vinculado.
 
+Actualización 10/12/2026: corregida la carga de imagen referencial del proyecto. Los PDF reservan espacio para nota legal, firma y huella; el número del titular aparece sin prefijo al pie. Las cuotas fraccionadas se mantienen cuando la compra no es financiada. El inicio muestra una nota privada por usuario, respaldada por `personal_notes` con RLS. La migración `20261210000100_personal_notes.sql` ya se aplicó en Supabase.
+
 Aplicación principal adaptada en esta raíz a HTML, CSS y JavaScript ES Modules. Sin React, JSX, TypeScript ni TanStack en la aplicación activa.
 
 ## Iniciar

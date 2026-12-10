@@ -490,6 +490,8 @@ dialog footer {
 .contact-media img { display: block; max-width: 100%; max-height: 180px; margin: 12px 0; border-radius: 10px; object-fit: contain; }
 .contact-media img[hidden] { display: none; }
 .document-list { margin-top: 12px; }
+#personal-note { width: 100%; min-height: 92px; resize: vertical; margin: 8px 0 12px; }
+#personal-note-status { align-self: center; color: #7b6b5b; }
 @media (max-width: 650px) {
   .project-card-content { grid-template-columns: 90px minmax(0, 1fr); }
   .project-card-content img, .project-placeholder { width: 90px; height: 90px; }

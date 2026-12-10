@@ -1,4 +1,43 @@
-import { normalizeProspect } from "./prospect-model.js";
+import { normalizeProspect, NOTE } from "./prospect-model.js";
+const OWNER_NUMBER = "15610799202";
+
+function drawLegalFooter(doc, { coverTemplate = false } = {}) {
+  if (coverTemplate) {
+    doc.setFillColor(255, 247, 239);
+    doc.rect(10, 241, 190, 45, "F");
+  } else {
+    doc.setFillColor(235, 107, 13);
+    doc.rect(0, 286, 210, 11, "F");
+  }
+  doc.setDrawColor(229, 133, 62);
+  doc.setLineWidth(0.28);
+  doc.line(13, 245, 197, 245);
+  doc.setFillColor(8, 44, 68);
+  doc.roundedRect(13, 247, 20, 6, 2, 2, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(255, 255, 255);
+  doc.text("NOTA", 23, 251.2, { align: "center" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7);
+  doc.setTextColor(39, 47, 54);
+  const noteLines = doc.splitTextToSize(NOTE, 129);
+  doc.text(noteLines, 13, 257, { lineHeightFactor: 1.14 });
+  doc.setDrawColor(201, 119, 62);
+  doc.setLineWidth(0.2);
+  doc.roundedRect(148, 248, 49, 34, 2, 2, "S");
+  doc.line(150, 272, 176, 272);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(6.3);
+  doc.setTextColor(8, 44, 68);
+  doc.text("FIRMA", 163, 278, { align: "center" });
+  doc.rect(179, 251, 15, 21);
+  doc.text("HUELLA", 186.5, 278, { align: "center" });
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(255, 255, 255);
+  doc.text(OWNER_NUMBER, 105, 292, { align: "center" });
+}
 // Constructor inyectable para reutilizar exactamente el mismo PDF en navegador y pruebas.
 export function createProspectPdf(jsPDF, input, background, options = {}) {
   const p = normalizeProspect(input),
@@ -7,15 +46,11 @@ export function createProspectPdf(jsPDF, input, background, options = {}) {
   const left = 13,
     width = 184,
     top = 65,
-    bottom = 244;
+    bottom = 236;
   let y = top;
   const date = (s) => (s ? s.split("-").reverse().join("/") : "");
   function page() {
     doc.addImage(background, "PNG", 0, 0, 210, 297, "coco-base", "FAST");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8);
-    doc.setTextColor(8, 45, 70);
-    doc.text("RUC del titular: 15610799202", 197, 61, { align: "right" });
     y = top;
   }
   function ensure(h) {
@@ -51,13 +86,13 @@ export function createProspectPdf(jsPDF, input, background, options = {}) {
     }
     let offset = 0;
     const count = Math.max(1, ...parts.map((c) => c.lines.length));
-    const fullHeight = options.showAll ? 8 : Math.max(10, 5.6 + count * 3.5);
+    const fullHeight = options.showAll ? 7.5 : Math.max(9.2, 5.5 + count * 3.4);
     if (fullHeight <= bottom - top) ensure(fullHeight);
     while (offset < count) {
-      ensure(10);
+      ensure(options.showAll ? 7.5 : 9.2);
       const capacity = Math.max(1, Math.floor((bottom - y - 5.6) / 3.5));
       const take = Math.min(count - offset, capacity),
-        h = options.showAll ? 8 : Math.max(10, 5.6 + take * 3.5);
+        h = options.showAll ? 7.5 : Math.max(9.2, 5.5 + take * 3.4);
       let x = left;
       for (const c of parts) {
         doc.setDrawColor(234, 184, 139);
@@ -71,7 +106,8 @@ export function createProspectPdf(jsPDF, input, background, options = {}) {
         doc.setFontSize(8);
         doc.setTextColor(36, 45, 52);
         const lines = c.lines.slice(offset, offset + take);
-        doc.text(lines.length ? lines : [" "], x + 2, y + 7);
+        if (!options.showAll || lines.some(Boolean))
+          doc.text(lines.length ? lines : [" "], x + 2, y + 7);
         x += c.w;
       }
       y += h;
@@ -155,13 +191,14 @@ export function createProspectPdf(jsPDF, input, background, options = {}) {
     ["VIGENCIA DE SEPARACIÓN HASTA", date(p.separationUntil)],
   ]);
   row([["OBSERVACIÓN", p.observation]]);
-  // La nota legal está incluida en la imagen original y se conserva intacta.
+  // La nota de la imagen base se reemplaza por una versión compacta y legible.
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
+    drawLegalFooter(doc, { coverTemplate: true });
     doc.setFontSize(6);
-    doc.setTextColor(115);
-    doc.text(`${i} / ${pages}`, 197, 247, { align: "right" });
+    doc.setTextColor(100);
+    doc.text(`${i} / ${pages}`, 197, 239, { align: "right" });
   }
   doc.setProperties({
     title: "Prospecto de inscripción · COCO Inmobiliaria",
@@ -203,30 +240,33 @@ export async function buildBlankProforma() {
   return new File([doc.output("blob")], "Proforma-COCO-vacia.pdf", { type: "application/pdf" });
 }
 
-export async function buildQuickProforma(values) {
-  const { jsPDF } = await import("/vendor/jspdf.js");
+export function createQuickProformaPdf(jsPDF, values) {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-  doc.setFillColor(8, 44, 68);
-  doc.rect(0, 0, 210, 43, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(24);
-  doc.text("COCO INMOBILIARIA", 14, 21);
-  doc.setFontSize(11);
-  doc.text("PROFORMA RÁPIDA", 14, 32);
-  doc.setFontSize(9);
-  doc.text("RUC del titular: 15610799202", 195, 32, { align: "right" });
-  let y = 53;
+  function quickHeader() {
+    doc.setFillColor(8, 44, 68);
+    doc.rect(0, 0, 210, 43, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(24);
+    doc.text("COCO INMOBILIARIA", 14, 21);
+    doc.setFontSize(11);
+    doc.text("PROFORMA RÁPIDA", 14, 32);
+  }
+  quickHeader();
+  let y = 52;
+  const fractions = [values.fractionCount && `${values.fractionCount} cuotas`, values.fractionAmount && `de ${values.fractionAmount}`, values.fractionStart && `desde ${values.fractionStart.split("-").reverse().join("/")}`].filter(Boolean).join(" ");
   const fields = [
     ["Cliente", values.name], ["DNI", values.dni], ["Teléfono", values.phone],
     ["Proyecto", values.project], ["Tipo de inmueble", values.type],
     ["Ubicación", values.location], ["Metraje (m²)", values.area],
     ["Precio referencial", values.price], ["Inicial / abono", values.deposit],
     ["Modalidad de pago", values.payment], ["Observación", values.observation],
+    ...(fractions ? [["Cuotas fraccionadas", fractions]] : []),
   ];
   for (const [label, value] of fields) {
     const lines = doc.splitTextToSize(String(value || " "), 113);
-    const height = Math.max(14, 8 + lines.length * 4);
+    const height = Math.max(12, 8 + lines.length * 3.5);
+    if (y + height > 236) { doc.addPage(); quickHeader(); y = 52; }
     doc.setDrawColor(239, 211, 184);
     doc.setLineWidth(0.2);
     doc.roundedRect(14, y, 182, height, 2, 2, "S");
@@ -237,11 +277,21 @@ export async function buildQuickProforma(values) {
     doc.setFont("helvetica", "normal");
     doc.setTextColor(28, 42, 51);
     doc.text(lines, 79, y + 8);
-    y += height + 3;
-    if (y > 265) { doc.addPage(); y = 20; }
+    y += height + 2;
   }
-  doc.setFontSize(8);
-  doc.setTextColor(110);
-  doc.text("COCO Inmobiliaria · Información referencial sujeta a confirmación", 14, 287);
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    drawLegalFooter(doc);
+    doc.setFontSize(6);
+    doc.setTextColor(100);
+    doc.text(`${i} / ${pages}`, 197, 239, { align: "right" });
+  }
+  return doc;
+}
+
+export async function buildQuickProforma(values) {
+  const { jsPDF } = await import("/vendor/jspdf.js");
+  const doc = createQuickProformaPdf(jsPDF, values);
   return new File([doc.output("blob")], "Proforma-COCO-rapida.pdf", { type: "application/pdf" });
 }

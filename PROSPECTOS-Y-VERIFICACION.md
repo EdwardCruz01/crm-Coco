@@ -1,3 +1,5 @@
+> Actualización 10/12/2026: el PDF compacta sus casilleros y reserva un pie para la nota legal, la firma y la huella. El número del titular va al extremo inferior sin prefijo. Las cuotas fraccionadas aparecen aunque «Compra financiada» sea «No», si se rellenaron. La proforma rápida también admite cuotas fraccionadas.
+
 > Actualización 20/11/2026: se añadieron Marketplace y Adds a los canales existentes (Facebook, TikTok y Referido ya estaban). El campo opcional Observación se guarda con cada prospecto, se puede editar y aparece sobre la nota legal en el PDF. Los textos largos continúan en otra página sin invadir la nota. No requiere una migración SQL: forma parte del prospecto guardado en el cliente.
 
 > Actualización 18/11/2026: Supabase ya está instalado y probado. El detalle actualizado está en VALIDACION-SUPABASE.md. Las notas de conexión pendiente que siguen describen la entrega anterior.
@@ -14,7 +16,7 @@ En la ficha: **Prospecto de inscripción**. Desde el botón **WhatsApp**: selecc
 
 Los importes son valores declarados: no se aplica una tasa de cambio de internet ni se calcula automáticamente un plan financiero. La cuota fraccionada y la financiada, sus cantidades y fechas se conservan por separado. Se agregó la fecha de vigencia de separación para acompañar la nota.
 
-La base del documento es la imagen facilitada por el propietario, copiada sin modificar a `public/prospectos/base-coco.png`. La nota ya impresa se conserva; no se duplica ni se cubre. El formulario se dibuja encima con líneas naranja claro. Los textos extensos pasan a páginas de continuación antes de invadir la nota. El documento es un PDF de lectura; se edita desde el CRM y se vuelve a generar.
+La base del documento es la imagen facilitada por el propietario, copiada sin modificar a `public/prospectos/base-coco.png`. El PDF cubre solo el área de la nota impresa para redibujarla más compacta junto a los espacios de firma y huella. El formulario se dibuja encima con líneas naranja claro. Los textos extensos pasan a páginas de continuación antes de invadir el pie. El documento es un PDF de lectura; se edita desde el CRM y se vuelve a generar.
 
 No se suben los prospectos a un enlace público. «Compartir archivo» abre el selector del dispositivo si está disponible. Como un enlace `wa.me` no adjunta archivos, la alternativa es descargar el PDF, abrir la conversación y adjuntarlo manualmente. Abrir el mensaje no se registra como entrega confirmada.
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {jsPDF} from 'jspdf';
 import {makeProspect,normalizeProspect,FIELDS,CHANNELS} from '../js/prospect-model.js';
-import {createProspectPdf} from '../js/prospect-pdf.js';
+import {createProspectPdf,createQuickProformaPdf} from '../js/prospect-pdf.js';
 import {crm,useCrm,connectCrm,flushCrm} from '../js/store.js';
 globalThis.window={dispatchEvent(){}};
 const original=structuredClone(useCrm());
@@ -26,8 +26,9 @@ test('compra conjunta y nivel son condicionales',()=>{
  const q=normalizeProspect({jointPurchase:'Sí',jointName:'María',projectType:'Departamento',level:'7'});assert.equal(q.jointName,'María');assert.equal(q.level,'7');
 });
 test('financiamiento solo conserva cuotas y tasa cuando se selecciona',()=>{
- const no=normalizeProspect({financed:'No',financeCount:'12',financeAmount:'100',rate:'2.5'});
+ const no=normalizeProspect({financed:'No',financeCount:'12',financeAmount:'100',rate:'2.5',fractionCount:'6',fractionAmount:'1500'});
  assert.equal(no.financeCount,'');assert.equal(no.financeAmount,'');assert.equal(no.rate,'');
+ assert.equal(no.fractionCount,'6');assert.equal(no.fractionAmount,'1500');
  const yes=normalizeProspect({financed:'Sí',financeCount:'12',financeAmount:'100',rate:'2.5'});
  assert.equal(yes.financeCount,'12');assert.equal(yes.financeAmount,'100');assert.equal(yes.rate,'2.5');
 });
@@ -56,6 +57,9 @@ test('PDF normal y vacío mantienen una página y el documento no rellena ceros'
  assert.equal(createProspectPdf(jsPDF,{},background,{showAll:true}).getNumberOfPages(),1);
  const p=makeProspect(original.clients[0],original.projects,original.advisors);p.channels=['TikTok','Facebook','Marketplace','Adds','Referido'];p.observation='Coordinar firma para el próximo viernes.';
  assert.equal(createProspectPdf(jsPDF,p,background).getNumberOfPages(),1);
+ const installments=createProspectPdf(jsPDF,{financed:'No',paymentMethod:'Fraccionado',fractionCount:'12',fractionAmount:'1500'},background);
+ assert.equal(installments.getNumberOfPages(),1);
+ assert.equal(createQuickProformaPdf(jsPDF,{fractionCount:'12',fractionAmount:'1500',fractionStart:'2026-12-20'}).getNumberOfPages(),1);
  assert.ok(blank.output('arraybuffer').byteLength>1000);
  const long=createProspectPdf(jsPDF,{address:'Dirección de prueba extensa '.repeat(30),reference:'Referencia extensa '.repeat(40),paymentCommitment:'Detalle del compromiso de pago '.repeat(25),observation:'Caso especial: coordinar la firma y entrega. '.repeat(20)},background);
  assert.ok(long.getNumberOfPages()>1);
