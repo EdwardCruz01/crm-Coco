@@ -13,3 +13,15 @@ test('compatibilidad queda entre cero y cien',()=>{for(const c of initial.client
 test('visita y su interacción se guardan en un único lote',async()=>{let writes=0;connectCrm(structuredClone(initial),'Admin','admin',async()=>{writes++;});crm.saveVisit({clientId:initial.clients[0].id,projectId:'p1',advisorId:'a1',date:new Date().toISOString(),location:'Oficina',notes:'',status:'Pendiente'});await flushCrm();assert.equal(writes,1);assert.equal(useCrm().visits.length,initial.visits.length+1);assert.equal(useCrm().clients[0].interactions.length,initial.clients[0].interactions.length+1);});
 test('fallo de persistencia revierte el estado completo',async()=>{connectCrm(structuredClone(initial),'Admin','admin',async()=>{throw Error('Servidor no disponible');});crm.toggleArchive(initial.clients[0].id);await assert.rejects(flushCrm());assert.deepEqual(useCrm(),initial);});
 test('asesor no modifica proyectos',()=>{connectCrm(structuredClone(initial),'Asesor','asesor',async()=>{});assert.throws(()=>crm.saveProject(initial.projects[0]),/administradores/);});
+test('asesor registra clientes propios y no puede reasignar ni editar clientes ajenos',async()=>{
+ const advisorId='advisor-qa';
+ connectCrm(structuredClone(initial),'Asesor QA','asesor',async()=>{},advisorId);
+ const source=initial.clients[0];
+ const created=crm.saveClient({...source,name:'Cliente propio QA',phone:'900000871',dni:'',email:'',advisorId});
+ assert.equal(created.ok,true);await flushCrm();
+ const own=useCrm().clients.find(c=>c.id===created.id);
+ assert.equal(own.createdBy,advisorId);assert.equal(own.advisorId,advisorId);
+ assert.match(crm.saveClient({...own,advisorId:'otro'},own.id).error,/Solo administración/);
+ assert.match(crm.saveClient({...source,name:'Cliente ajeno QA'},source.id).error,/No tienes acceso/);
+ assert.equal(useCrm().clients.find(c=>c.id===own.id).advisorId,advisorId);
+});

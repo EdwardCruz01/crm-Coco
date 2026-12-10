@@ -10,7 +10,7 @@
     "test": "node --test tests/*.test.js",
     "demo": "node server.mjs --demo",
     "db:migrate": "supabase db push --remote",
-    "functions:deploy": "supabase functions deploy create-advisor check-dni project-presentation --use-api"
+    "functions:deploy": "supabase functions deploy create-advisor check-dni project-presentation manage-advisor --use-api"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",

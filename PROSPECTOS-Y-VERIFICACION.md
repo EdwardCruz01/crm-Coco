@@ -1,3 +1,5 @@
+> Estado actual (10/12/2026): Verificación está bloqueada en el CRM y muestra «Próximamente». La descripción técnica siguiente se conserva como referencia para cuando se reactive.
+
 > Actualización 10/12/2026: el PDF compacta sus casilleros y reserva un pie para la nota legal, la firma y la huella. El número del titular va al extremo inferior sin prefijo. Las cuotas fraccionadas aparecen aunque «Compra financiada» sea «No», si se rellenaron. La proforma rápida también admite cuotas fraccionadas.
 
 > Actualización 20/11/2026: se añadieron Marketplace y Adds a los canales existentes (Facebook, TikTok y Referido ya estaban). El campo opcional Observación se guarda con cada prospecto, se puede editar y aparece sobre la nota legal en el PDF. Los textos largos continúan en otra página sin invadir la nota. No requiere una migración SQL: forma parte del prospecto guardado en el cliente.
@@ -34,4 +36,4 @@ Los expedientes incluyen finalidad, consentimiento, fecha y responsable. El modo
 
 ## Pruebas
 
-`npm test`: 23 pruebas de lógica, persistencia, formulario DOM, permisos y PDF. `npm run build`: exportación estática actualizada. Revisados visualmente PDF de ejemplo y PDF en blanco con renderizador local. No se pudo realizar revisión visual en el navegador en esta sesión: el servicio de control de navegador no respondió. Supabase y proveedor DNI aún no conectados; sin pruebas remotas.
+`npm test`: pruebas de lógica, persistencia, formulario DOM, permisos y PDF. `npm run build`: exportación estática actualizada. Las pruebas remotas de RLS y las migraciones aplicadas se describen en README.md.

@@ -7,7 +7,7 @@ Deno.serve(async req=>{if(req.method==='OPTIONS')return new Response(null,{heade
  const admin=adminClient();let id;
  try{const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{display_name:name.trim()}});if(error)throw error;id=data.user.id;
  const r=await admin.from('user_roles').insert({user_id:id,role:'asesor'});if(r.error)throw r.error;
- const c=await admin.from('crm_records').insert({kind:'advisors',id,payload:{id,name:name.trim()}});if(c.error)throw c.error;
+ const c=await admin.from('crm_records').insert({kind:'advisors',id,payload:{id,name:name.trim(),role:'asesor',status:'active'}});if(c.error)throw c.error;
  return reply({id});
  }catch{if(id)await admin.auth.admin.deleteUser(id);return reply({error:'No se pudo crear el asesor. Revisa si el correo ya existe.'},400);}
 });

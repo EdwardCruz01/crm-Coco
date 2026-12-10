@@ -22,12 +22,6 @@ import {
 } from "./store.js";
 import * as backend from "./backend.js";
 import { canAccess } from "./permissions.js";
-import {
-  verificationMarkup,
-  mountVerification,
-  setVerificationMode,
-  disposeVerification,
-} from "./verification-ui.js";
 import { openProspect, openProspectPreview, openContact, openTemplateEditor } from "./prospect-ui.js";
 import { buildBlankProforma, buildQuickProforma } from "./prospect-pdf.js";
 import { uploadMedia, mediaUrl } from "./media.js";
@@ -241,7 +235,7 @@ function followups() {
           items
             .map(
               (f) =>
-                `<div class="timeline"><a href="#/clientes/${esc(f.clientId)}">${esc(name("clients", f.clientId))}</a><p>${esc(f.type)} · ${date(f.date)} · ${esc(f.priority)}</p><small>${esc(name("advisors", f.advisorId))} · ${esc(f.notes)}</small><p>${f.done ? "Completado" : btn("Completar", "complete", f.id)} ${s().clients.find((c) => c.id === f.clientId) ? wa(s().clients.find((c) => c.id === f.clientId)) : ""}</p></div>`,
+                `<div class="timeline"><a href="#/clientes/${esc(f.clientId)}">${esc(name("clients", f.clientId))}</a><p>${esc(f.type)} · ${date(f.date)} · ${esc(f.priority)}</p><small>${esc(name("advisors", f.advisorId))} · ${esc(f.notes)}</small><p>${f.done ? "Completado" : backend.account.role === "admin" || f.advisorId === backend.account.id ? btn("Completar", "complete", f.id) : ""} ${s().clients.find((c) => c.id === f.clientId) ? wa(s().clients.find((c) => c.id === f.clientId)) : ""}</p></div>`,
             )
             .join("") || "Nada pendiente.",
         ),
@@ -340,6 +334,10 @@ let filters = {},
 const path = () => location.hash.slice(1) || "/";
 const s = () => useCrm();
 const name = (kind, id) => s()[kind].find((x) => x.id === id)?.name || "—";
+const assignableAdvisors = (selected = "") => [
+  { id: "", name: "Administración · sin asesor asignado" },
+  ...s().advisors.filter((a) => a.role !== "admin" && (!["paused", "deleted"].includes(a.status) || a.id === selected)),
+];
 const date = (v) =>
   v ? new Date(v).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" }) : "—";
 const local = (v) =>
@@ -428,7 +426,7 @@ function clientForm(id) {
     ["stage", "Etapa", "text", STAGES],
     ["interest", "Interés", "text", ["alto", "medio", "bajo"]],
     ["interestReason", "Justificación"],
-    ["advisorId", "Asesor", "text", s().advisors, true],
+    ...(backend.account.role === "admin" ? [["advisorId", "Asesor responsable", "text", assignableAdvisors(c.advisorId)]] : []),
     ["source", "Fuente", "text", SOURCES],
     ["nextFollowUp", "Próximo seguimiento", "datetime-local"],
     ["notes", "Notas", "textarea"],
@@ -438,7 +436,7 @@ function clientForm(id) {
     schema
       .map(([k, l, t, o, r]) => field(k, l, k === "nextFollowUp" ? local(c[k]) : c[k], t, o, r))
       .join("") +
-      `<label class="wide">Proyectos de interés<select name="projectIds" multiple>${s()
+      `${backend.account.role === "asesor" ? `<div class="wide assignment-note">🔒 Asesor responsable: ${esc(name("advisors", c.advisorId || backend.account.id))}. Solo administración puede cambiarlo.</div>` : ""}<label class="wide">Proyectos de interés<select name="projectIds" multiple>${s()
         .projects.map(
           (p) =>
             `<option value="${esc(p.id)}" ${c.projectIds.includes(p.id) ? "selected" : ""}>${esc(p.name)}</option>`,
@@ -610,13 +608,14 @@ function visitForm(id) {
       true,
     ) +
       field("projectId", "Proyecto", v.projectId, "text", s().projects, true) +
-      field("advisorId", "Asesor", v.advisorId, "text", s().advisors, true) +
+      (backend.account.role === "admin" ? field("advisorId", "Asesor", v.advisorId, "text", assignableAdvisors(v.advisorId), true) : `<div class="wide assignment-note">🔒 Visita a tu cargo</div>`) +
       field("date", "Fecha y hora", local(v.date), "datetime-local", null, true) +
       field("location", "Ubicación", v.location, "text", null, true) +
       field("status", "Estado", v.status, "text", VISIT_STATUS) +
       field("notes", "Observaciones", v.notes, "textarea"),
     (fd) => {
       const v = Object.fromEntries(fd);
+      if (backend.account.role === "asesor") v.advisorId = backend.account.id;
       v.date = new Date(v.date).toISOString();
       if (
         !["Cancelada", "Realizada"].includes(v.status) &&
@@ -644,13 +643,14 @@ function followForm() {
       s().clients.filter((c) => !c.archived),
       true,
     ) +
-      field("advisorId", "Asesor", "", "text", s().advisors, true) +
+      (backend.account.role === "admin" ? field("advisorId", "Asesor", "", "text", assignableAdvisors(), true) : `<div class="wide assignment-note">🔒 Seguimiento a tu cargo</div>`) +
       field("date", "Fecha y hora", "", "datetime-local", null, true) +
       field("type", "Actividad", "", "text", FOLLOW_TYPES) +
       field("priority", "Prioridad", "Media", "text", ["Alta", "Media", "Baja"]) +
       field("notes", "Notas", "", "textarea"),
     (fd) => {
       const f = Object.fromEntries(fd);
+      if (backend.account.role === "asesor") f.advisorId = backend.account.id;
       f.date = new Date(f.date).toISOString();
       crm.saveFollowUp(f);
     },
@@ -940,7 +940,7 @@ function visits() {
   return (
     head(
       "Visitas",
-      "Agenda compartida con todos los asesores.",
+      backend.account.role === "admin" ? "Agenda de todo el equipo." : "Agenda de tus clientes.",
       btn("Mes", "calendar-mode", "mes") +
         btn("Semana", "calendar-mode", "semana") +
         btn("+ Programar visita", "visit", "", "primary"),
@@ -955,7 +955,7 @@ function visits() {
           return `<div class="day ${dayKey(d) === dayKey(new Date()) ? "today" : ""}">${d.getDate()}${s()
             .visits.filter((v) => dayKey(v.date) === dayKey(d))
             .map((v) =>
-              btn(
+              (backend.account.role === "admin" || v.advisorId === backend.account.id ? btn(
                 esc(
                   new Date(v.date).toLocaleTimeString("es-PE", {
                     hour: "2-digit",
@@ -966,7 +966,7 @@ function visits() {
                 ),
                 "visit",
                 v.id,
-              ),
+              ) : `<span class="muted">${esc(new Date(v.date).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" }))} ${esc(name("clients", v.clientId))}</span>`),
             )
             .join("")}</div>`;
         },
@@ -982,8 +982,8 @@ function visits() {
             esc(name("projects", v.projectId)),
             date(v.date),
             esc(name("advisors", v.advisorId)),
-            `<select aria-label="Estado" data-visit-status="${esc(v.id)}">${selectOptions(VISIT_STATUS, v.status)}</select>`,
-            btn("Editar", "visit", v.id) +
+            backend.account.role === "admin" || v.advisorId === backend.account.id ? `<select aria-label="Estado" data-visit-status="${esc(v.id)}">${selectOptions(VISIT_STATUS, v.status)}</select>` : esc(v.status),
+            (backend.account.role === "admin" || v.advisorId === backend.account.id ? btn("Editar", "visit", v.id) : "") +
               (s().clients.find((c) => c.id === v.clientId)
                 ? wa(s().clients.find((c) => c.id === v.clientId))
                 : ""),
@@ -1049,14 +1049,14 @@ function projectPresentationUrl(project) {
   return url.href;
 }
 function verification() {
-  return verificationMarkup();
+  return `<div class="verification-soon card"><div class="verification-lock" aria-hidden="true">🔒</div><h1>Verificación</h1><p>Próximamente</p><small>Estamos preparando esta función para el equipo.</small></div>`;
 }
 function team() {
   return (
     head("Equipo", "Administración de asesores", btn("+ Crear asesor", "advisor", "", "primary")) +
     table(
-      ["Nombre", "Identificador"],
-      s().advisors.map((a) => row([esc(a.name), esc(a.id)])),
+      ["Nombre", "Estado", "Clientes", "Acciones"],
+      s().advisors.filter((a) => a.role !== "admin").map((a) => row([esc(a.name), esc(a.status === "deleted" ? "Acceso eliminado" : a.status === "paused" ? "Pausado" : "Activo"), String(s().clients.filter((c) => c.advisorId === a.id || c.createdBy === a.id).length), a.status === "deleted" || backend.demo ? "—" : btn("🔑 Cambiar clave", "advisor-password", a.id) + btn(a.status === "paused" ? "▶ Reactivar" : "⏸ Pausar", "advisor-toggle", a.id) + btn("🗑 Eliminar acceso", "advisor-delete", a.id)])),
     )
   );
 }
@@ -1067,12 +1067,16 @@ function accountPage() {
       "Perfil",
       `${backend.account.avatarUrl ? `<img class="avatar" src="${esc(backend.account.avatarUrl)}" alt="Foto de perfil">` : ""}<form id="profile"><div class="fields">${field("name", "Nombre", backend.account.name, "text", null, true)}${field("avatar", "Foto JPG, PNG o WEBP · máximo 5 MB", "", "file")}</div><p><button class="primary">Guardar perfil</button></p><p class="error"></p></form>`,
     ) +
-    card("Seguridad", btn("Cambiar contraseña", "password") + btn("Cerrar sesión", "logout"))
+    card("Seguridad", (backend.account.role === "admin" ? btn("Cambiar mi contraseña", "password") : "<p class=\"muted\">🔒 Los cambios de contraseña de asesores los gestiona administración.</p>") + btn("Cerrar sesión", "logout"))
   );
 }
 function auth() {
   const reset = path() === "/reset-password";
-  root.innerHTML = `<div class="auth-layout"><section class="auth-story"><div class="brand">COCO<small>INMOBILIARIA · HUÁNUCO</small></div><h2>Grandes historias empiezan con un nuevo hogar.</h2><p>Todo tu equipo, tus clientes y tus proyectos en un mismo lugar.</p><div class="auth-features"><span><i aria-hidden="true">🤝</i> Acompaña a cada cliente</span><span><i aria-hidden="true">🏘️</i> Encuentra el proyecto ideal</span><span><i aria-hidden="true">✨</i> Haz que cada oportunidad cuente</span></div></section><div class="auth-panel"><main class="auth card"><span class="hello" aria-hidden="true">👋</span><div class="brand">COCO<small>INMOBILIARIA</small></div><h1 style="margin-top:28px">${reset ? "Nueva contraseña" : "Bienvenido"}</h1><p class="muted">¡Qué bueno tenerte aquí! Ingresa para continuar.</p><form id="auth">${reset ? "" : field("email", backend.db ? "Correo electrónico" : "Usuario demo", "", backend.db ? "email" : "text", null, true)}${field("password", reset ? "Nueva contraseña (mínimo 10 caracteres)" : "Contraseña", "", "password", null, true)}<button class="primary">${reset ? "Actualizar contraseña" : "Iniciar sesión"}</button><p class="error"></p></form><div class="actions">${reset ? "" : btn("Recuperar contraseña", "recover")}${backend.db && config.google ? btn("Continuar con Google", "google") : ""}</div>${!backend.db ? "<p><small>Accesos demo: admin / 1234 y asesor / 1234. Datos ficticios locales.</small></p>" : '<p class="auth-note">🔒 Acceso del equipo con correo y contraseña.</p>'}</main></div></div>`;
+  if (reset && backend.account?.role !== "admin") {
+    location.hash = "/auth";
+    return;
+  }
+  root.innerHTML = `<div class="auth-layout"><section class="auth-story"><div class="brand">COCO<small>INMOBILIARIA · HUÁNUCO</small></div><h2>Grandes historias empiezan con un nuevo hogar.</h2><p>Todo tu equipo, tus clientes y tus proyectos en un mismo lugar.</p><div class="auth-features"><span><i aria-hidden="true">🤝</i> Acompaña a cada cliente</span><span><i aria-hidden="true">🏘️</i> Encuentra el proyecto ideal</span><span><i aria-hidden="true">✨</i> Haz que cada oportunidad cuente</span></div></section><div class="auth-panel"><main class="auth card"><span class="hello" aria-hidden="true">👋</span><div class="brand">COCO<small>INMOBILIARIA</small></div><h1 style="margin-top:28px">${reset ? "Nueva contraseña" : "Bienvenido"}</h1><p class="muted">¡Qué bueno tenerte aquí! Ingresa para continuar.</p><form id="auth">${reset ? "" : field("email", backend.db ? "Correo electrónico" : "Usuario demo", "", backend.db ? "email" : "text", null, true)}${field("password", reset ? "Nueva contraseña (mínimo 10 caracteres)" : "Contraseña", "", "password", null, true)}<button class="primary">${reset ? "Actualizar contraseña" : "Iniciar sesión"}</button><p class="error"></p></form><div class="actions">${reset ? "" : ""}${backend.db && config.google ? btn("Continuar con Google", "google") : ""}</div>${!backend.db ? "<p><small>Accesos demo: admin / 1234 y asesor / 1234. Datos ficticios locales.</small></p>" : '<p class="auth-note">🔒 Acceso del equipo con correo y contraseña.</p>'}</main></div></div>`;
   document.querySelector("#auth").onsubmit = async (e) => {
     e.preventDefault();
     const el = e.currentTarget;
@@ -1090,6 +1094,7 @@ function auth() {
       }
       if (!backend.db) throw Error("La recuperación requiere conectar Supabase.");
       if (reset) {
+        if (backend.account?.role !== "admin") throw Error("Solo administración puede cambiar contraseñas.");
         if (String(f.get("password")).length < 10) throw Error("Usa al menos 10 caracteres.");
         const { error } = await backend.db.auth.updateUser({ password: f.get("password") });
         if (error) throw error;
@@ -1123,7 +1128,6 @@ function auth() {
   document.querySelector("#auth .error").setAttribute("role", "alert");
 }
 function render() {
-  disposeVerification();
   if (!backend.account?.role || path() === "/auth" || path() === "/reset-password") {
     auth();
     return;
@@ -1143,7 +1147,7 @@ function render() {
     .filter((x) => canAccess(backend.account.role, x[0]))
     .map(
       ([url, icon, label]) =>
-        `<a href="#${url}" ${p === url || (url !== "/" && p.startsWith(url + "/")) ? 'aria-current="page"' : ""} class="${p === url || (url !== "/" && p.startsWith(url + "/")) ? "active" : ""}"><span class="nav-icon" aria-hidden="true">${icon}</span><span>${label}</span></a>`,
+        `<a href="#${url}" ${url === "/verificacion" ? 'data-action="verification-locked" aria-disabled="true" title="Próximamente"' : ""} ${p === url || (url !== "/" && p.startsWith(url + "/")) ? 'aria-current="page"' : ""} class="${url === "/verificacion" ? "nav-locked" : ""} ${p === url || (url !== "/" && p.startsWith(url + "/")) ? "active" : ""}"><span class="nav-icon" aria-hidden="true">${url === "/verificacion" ? "🔒" : icon}</span><span>${label}</span></a>`,
     )
     .join(
       "",
@@ -1207,6 +1211,11 @@ document.addEventListener("click", async (e) => {
     else if (a === "prospect") openProspect(id);
     else if (a === "prospect-pdf") await openProspectPreview(id);
     else if (a === "client") clientForm(id);
+    else if (a === "verification-locked") {
+      e.preventDefault();
+      modal.innerHTML = '<div class="verification-soon verification-dialog"><div class="verification-lock" aria-hidden="true">🔒</div><h2>Verificación</h2><p>Próximamente</p><button type="button" data-action="close" class="primary">Entendido</button></div>';
+      modal.showModal();
+    }
     else if (a === "project") projectForm(id);
     else if (["project-link", "project-open", "project-enable", "project-disable", "project-renew"].includes(a)) {
       const project = s().projects.find((p) => p.id === id);
@@ -1334,10 +1343,7 @@ document.addEventListener("click", async (e) => {
         "csv",
         "reporte",
       );
-    else if (a === "verification-mode") {
-      setVerificationMode(id);
-      render();
-    } else if (a === "advisor") {
+    else if (a === "advisor") {
       showForm(
         "Crear asesor",
         field("name", "Nombre", "", "text", null, true) +
@@ -1349,6 +1355,23 @@ document.addEventListener("click", async (e) => {
           await backend.load();
         },
       );
+    } else if (["advisor-password", "advisor-toggle", "advisor-delete"].includes(a)) {
+      if (backend.account.role !== "admin" || backend.demo) throw Error("Solo administración puede gestionar asesores.");
+      const advisor = s().advisors.find((x) => x.id === id);
+      if (!advisor || advisor.status === "deleted") throw Error("Cuenta no disponible.");
+      if (a === "advisor-password") {
+        showForm(`Nueva contraseña de ${advisor.name}`, field("password", "Nueva contraseña · mínimo 10 caracteres", "", "password", null, true), async (f) => {
+          await backend.invoke("manage-advisor", { action: "password", advisorId: id, password: String(f.get("password")) });
+          notify("Contraseña del asesor actualizada.");
+        });
+      } else {
+        const action = a === "advisor-delete" ? "delete" : advisor.status === "paused" ? "resume" : "pause";
+        if (!confirm(action === "delete" ? `¿Eliminar permanentemente el acceso de ${advisor.name}? Su cuenta quedará bloqueada y sus clientes, visitas, archivos e historial se conservarán.` : action === "pause" ? `¿Pausar el acceso de ${advisor.name}? Sus datos permanecerán guardados.` : `¿Reactivar a ${advisor.name}?`)) return;
+        await backend.invoke("manage-advisor", { action, advisorId: id });
+        await backend.load();
+        render();
+        notify(action === "delete" ? "Acceso eliminado; los registros se conservaron." : action === "pause" ? "Acceso pausado." : "Acceso reactivado.");
+      }
     } else if (a === "recover") {
       if (!backend.db) throw Error("Primero configura Supabase.");
       const email = prompt("Correo de recuperación");
@@ -1365,7 +1388,8 @@ document.addEventListener("click", async (e) => {
         options: { redirectTo: location.origin },
       });
       if (error) throw error;
-    } else if (a === "password")
+    } else if (a === "password") {
+      if (backend.account.role !== "admin") throw Error("Solo administración puede cambiar contraseñas.");
       showForm(
         "Cambiar contraseña",
         field("password", "Nueva contraseña", "", "password", null, true),
@@ -1377,6 +1401,7 @@ document.addEventListener("click", async (e) => {
           notify("Contraseña actualizada.");
         },
       );
+    }
   } catch (err) {
     notify(err.message);
   }
@@ -1425,7 +1450,6 @@ document.addEventListener("drop", (e) => {
   }
 });
 function wireForms() {
-  mountVerification();
   const pf = document.querySelector("#profile");
   if (pf)
     pf.onsubmit = async (e) => {
@@ -1469,7 +1493,6 @@ subscribe(() => {
 });
 window.addEventListener("hashchange", () => {
   modal.close();
-  disposeVerification();
   render();
 });
 window.addEventListener("account-change", render);
@@ -1482,8 +1505,7 @@ function checkVisitAlerts() {
     if (!["Pendiente", "Confirmada"].includes(visit.status) || gap > 30 * 60000 || gap < -10 * 60000 || announcedVisits.has(visit.id + visit.date)) continue;
     const client = s().clients.find((c) => c.id === visit.clientId);
     if (!client || client.archived) continue;
-    const advisor = s().advisors.find((a) => a.id === visit.advisorId);
-    if (backend.account.role !== "admin" && advisor && advisor.name !== backend.account.name) continue;
+    if (backend.account.role !== "admin" && visit.advisorId !== backend.account.id) continue;
     announcedVisits.add(visit.id + visit.date);
     const message = `${client.name} · ${date(visit.date)} · ${visit.location}`;
     notify("🔔 Visita próxima: " + message);

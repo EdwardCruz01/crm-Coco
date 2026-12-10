@@ -518,3 +518,20 @@ dialog footer {
     animation: none !important;
   }
 }
+/* Acceso en preparación y asignación reservada a administración. */
+.sidebar a.nav-locked,
+.sidebar a.nav-locked:hover,
+.sidebar a.nav-locked.active {
+  color: #aeb3b8;
+  background: #f3f4f5;
+  border-color: transparent;
+  box-shadow: none;
+}
+.sidebar a.nav-locked .nav-icon { filter: grayscale(1); opacity: .55; }
+.verification-soon { text-align: center; padding: 3rem 1.5rem; color: #6f777d; }
+.verification-soon .verification-lock { font-size: 3rem; filter: grayscale(1); opacity: .55; }
+.verification-soon h1, .verification-soon h2 { color: #566068; margin: .5rem 0; }
+.verification-soon p { font-size: 1.35rem; font-weight: 700; margin: .3rem 0; }
+.verification-dialog { min-width: min(26rem, 80vw); }
+.verification-dialog button { margin-top: 1.4rem; }
+.assignment-note { background: #f5f6f7; border: 1px solid #e4e6e8; color: #697078; border-radius: 12px; padding: .8rem 1rem; }

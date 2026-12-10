@@ -14,7 +14,7 @@ test('cliente nuevo genera un prospecto prellenado en el mismo registro',async()
  assert.equal(c.prospect.fullName,'Persona prueba');assert.equal(c.prospect.phone,'900001234');assert.equal(c.prospect.projectName,original.projects.find(p=>p.id===c.projectIds[0]).name);
 });
 test('vacíos guardados se conservan y una edición de cliente no borra el prospecto',async()=>{
- connectCrm(structuredClone(original),'Asesor','asesor',async()=>{});
+ connectCrm(structuredClone(original),'Asesor','asesor',async()=>{},original.clients[0].advisorId);
  const c=useCrm().clients[0],p=makeProspect(c,original.projects,original.advisors);p.fullName='';p.email='';p.price='';
  crm.saveProspect(c.id,p);await flushCrm();
  crm.saveClient({...c,name:'Nombre corregido'},c.id);await flushCrm();

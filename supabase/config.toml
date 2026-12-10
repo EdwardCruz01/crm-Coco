@@ -19,3 +19,7 @@ entrypoint = "./functions/check-dni/index.js"
 [functions.project-presentation]
 verify_jwt = false
 entrypoint = "./functions/project-presentation/index.js"
+
+[functions.manage-advisor]
+verify_jwt = false
+entrypoint = "./functions/manage-advisor/index.js"

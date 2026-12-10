@@ -18,6 +18,21 @@ export async function init() {
     }
     if (event === "PASSWORD_RECOVERY") location.hash = "/reset-password";
   });
+  const checkAccess = async () => {
+    if (!account?.id || demo) return;
+    try {
+      const { data, error } = await db.from("user_roles").select("role,active").eq("user_id", account.id).maybeSingle();
+      if (!error && (!data || data.active === false || data.role !== account.role)) {
+        await db.auth.signOut();
+        account = null;
+        crm.clear();
+        window.dispatchEvent(new Event("account-change"));
+      }
+    } catch { /* La ausencia de red no debe cerrar una sesión válida. */ }
+  };
+  window.addEventListener("focus", checkAccess);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkAccess(); });
+  setInterval(checkAccess, 60000);
 }
 export async function refreshAccount() {
   const {
@@ -30,13 +45,13 @@ export async function refreshAccount() {
   }
   const [p, r] = await Promise.all([
     db.from("profiles").select("*").eq("id", user.id).single(),
-    db.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
+    db.from("user_roles").select("role,active").eq("user_id", user.id).maybeSingle(),
   ]);
   if (r.error) throw r.error;
   account = {
     id: user.id,
     name: p.data?.display_name || user.email,
-    role: r.data?.role,
+    role: r.data?.active === false ? null : r.data?.role,
     avatar: p.data?.avatar_path || "",
   };
   if (account.avatar) {
@@ -108,7 +123,7 @@ export async function load() {
     } finally {
       pending = false;
     }
-  });
+  }, account.id);
 }
 export async function invoke(name, body) {
   if (demo) throw Error("Esta operación requiere conectar Supabase.");

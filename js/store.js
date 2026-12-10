@@ -38,11 +38,13 @@ export const FOLLOW_TYPES = [
 ];
 export const VISIT_STATUS = ["Pendiente", "Confirmada", "Realizada", "Reprogramada", "Cancelada"];
 export let CURRENT_USER = "Admin COCO";
+export let CURRENT_USER_ID = "demo-admin";
 let cloudWrite = null;
 let currentRole = null;
-export function connectCrm(next, name, role, persist) {
+export function connectCrm(next, name, role, persist, userId = "") {
   state = next;
   CURRENT_USER = name;
+  CURRENT_USER_ID = userId;
   currentRole = role;
   cloudWrite = persist;
   loaded = true;
@@ -435,6 +437,7 @@ export function startDemo(role, name) {
   cloudWrite = null;
   currentRole = role;
   CURRENT_USER = name;
+  CURRENT_USER_ID = `demo-${role}`;
   try {
     state = JSON.parse(localStorage.getItem(KEY)) || seed();
   } catch {
@@ -538,6 +541,17 @@ export const crm = {
     emit();
   },
   saveClient(data, id) {
+    const existing = id ? state.clients.find((c) => c.id === id) : null;
+    if (id && !existing) return { ok: false, error: "Cliente no encontrado." };
+    if (currentRole === "asesor") {
+      if (existing && existing.advisorId !== CURRENT_USER_ID && existing.createdBy !== CURRENT_USER_ID)
+        return { ok: false, error: "No tienes acceso a este cliente." };
+      if ("advisorId" in data && data.advisorId !== (existing?.advisorId ?? CURRENT_USER_ID))
+        return { ok: false, error: "Solo administración puede asignar asesores." };
+      if (existing && "createdBy" in data && data.createdBy !== existing.createdBy)
+        return { ok: false, error: "No puedes cambiar quién registró al cliente." };
+      data = { ...data, advisorId: existing?.advisorId ?? CURRENT_USER_ID };
+    }
     if (!data.name.trim()) return { ok: false, error: "El nombre es obligatorio." };
     if (!isValidPeruMobile(data.phone))
       return { ok: false, error: "Celular inválido. Usa 9 dígitos que empiecen con 9." };
@@ -585,6 +599,7 @@ export const crm = {
           id: nid,
           code,
           createdAt: now,
+          createdBy: CURRENT_USER_ID,
           lastContact: now,
           archived: false,
           proposals: [],
@@ -708,6 +723,8 @@ export const crm = {
     }));
   },
   saveVisit(v, id) {
+    if (currentRole === "asesor" && (v.advisorId !== CURRENT_USER_ID || (id && state.visits.find((x) => x.id === id)?.advisorId !== CURRENT_USER_ID)))
+      throw Error("Solo puedes gestionar tus propias visitas.");
     set((s) => ({
       ...s,
       visits: id
@@ -727,6 +744,8 @@ export const crm = {
     if (v) crm.addInteraction(v.clientId, "Visita", `Visita marcada como ${status.toLowerCase()}`);
   },
   saveFollowUp(f) {
+    if (currentRole === "asesor" && f.advisorId !== CURRENT_USER_ID)
+      throw Error("Solo puedes crear seguimientos a tu cargo.");
     set((s) => ({
       ...s,
       followUps: [...s.followUps, { ...f, id: uid("f"), done: false }],

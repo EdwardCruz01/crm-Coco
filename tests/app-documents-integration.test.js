@@ -9,20 +9,25 @@ const interval=globalThis.setInterval;globalThis.setInterval=(fn,ms)=>{const id=
 const {config}=await import('../js/config.js');config.url='';config.key='';
 await import('../js/app.js');
 const tick=()=>new Promise(r=>setTimeout(r,20));
-test('asesor accede al prospecto desde clientes y a la nueva verificación',async()=>{
+test('asesor accede al prospecto y ve verificación bloqueada',async()=>{
  const f=document.querySelector('#auth');f.elements.email.value='asesor';f.elements.password.value='1234';await f.onsubmit({preventDefault(){},currentTarget:f});await tick();
  assert.equal(document.querySelector('h1').textContent,'Clientes');
  assert.equal(document.querySelector('a[href="#/usuarios"]'),null);
+ location.hash='/cuenta';await tick();assert.equal(document.querySelector('[data-action="password"]'),null);
+ location.hash='/clientes';await tick();
+ document.querySelector('[data-action="client"]').click();await tick();assert.equal(document.querySelector('#modal [name="advisorId"]'),null);document.querySelector('#modal [data-action="close"]').click();
  document.querySelector('[data-action="contact"]').click();await tick();
  const choice=document.querySelector('#contact-choice');choice.value='__prospect__';choice.dispatchEvent(new dom.window.Event('change'));
  document.querySelector('[data-edit]').click();await tick();assert.ok(document.querySelector('#prospect-form'));
- location.hash='/verificacion';await tick();assert.equal(document.querySelector('.prospect-dialog').open,false);assert.ok(document.querySelector('#identity-form'));assert.ok(document.querySelector('.photo-drop'));assert.ok(document.querySelector('#identity-result'));
- document.querySelector('[data-action="verification-mode"][data-id="dni"]').click();await tick();assert.ok(document.querySelector('.dni-provider'));assert.equal(document.querySelector('.photo-drop'),null);
+ location.hash='/verificacion';await tick();assert.equal(document.querySelector('.prospect-dialog').open,false);assert.match(document.querySelector('.verification-soon').textContent,/Próximamente/);assert.equal(document.querySelector('#identity-form'),null);
+ document.querySelector('[data-action="verification-locked"]').click();await tick();assert.ok(document.querySelector('#modal').open);assert.match(document.querySelector('#modal').textContent,/🔒.*Próximamente/s);
 });
 test('admin ve proformas, imagen de proyecto y documentos personales',async()=>{
  location.hash='/auth';await tick();
  const f=document.querySelector('#auth');f.elements.email.value='admin';f.elements.password.value='1234';await f.onsubmit({preventDefault(){},currentTarget:f});await tick();
  assert.ok(document.querySelector('[data-action="quick-proforma"]'));
+ location.hash='/usuarios';await tick();assert.ok(document.querySelector('h1').textContent.includes('Equipo'));
+ location.hash='/';await tick();
  assert.ok(document.querySelector('[data-action="blank-proforma"]'));
  const note=document.querySelector('#personal-note');assert.ok(note);
  note.value='Recordatorio privado de prueba';note.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
