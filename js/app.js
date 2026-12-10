@@ -32,7 +32,7 @@ const root = document.querySelector("#app"),
 let boardMode = "kanban";
 let personalNoteUser = "", personalNoteText = null;
 function personalNoteCard() {
-  return card("📝 Nota para mí", `<p class="muted">Un recordatorio privado que solo aparece en tu cuenta.</p><textarea id="personal-note" maxlength="2000" rows="4" placeholder="Escribe un pendiente o recordatorio personal…">${esc(personalNoteText || "")}</textarea><div class="actions"><button type="button" class="primary" data-action="save-personal-note">Guardar mi nota</button><small id="personal-note-status" role="status"></small></div>`);
+  return `<section class="card personal-sticky" aria-labelledby="personal-note-title"><span class="sticky-pin" aria-hidden="true">📌</span><div class="sticky-heading"><h2 id="personal-note-title">Nota para mí</h2><small>Solo tú</small></div><textarea id="personal-note" aria-label="Escribe tu nota privada" maxlength="2000" rows="3" placeholder="¿Qué no quieres olvidar?">${esc(personalNoteText || "")}</textarea><div class="sticky-footer"><small id="personal-note-status" role="status" aria-live="polite"></small><button type="button" data-action="save-personal-note">Guardar nota</button></div></section>`;
 }
 async function hydratePersonalNote() {
   const input = root.querySelector("#personal-note");
@@ -1271,7 +1271,9 @@ document.addEventListener("click", async (e) => {
           if (error) throw error;
         }
         personalNoteText = value;
-        root.querySelector("#personal-note-status").textContent = "Guardada para ti.";
+        root.querySelector("#personal-note-status").textContent = "✓ Guardada";
+        root.querySelector(".personal-sticky")?.classList.remove("is-dirty");
+        root.querySelector(".personal-sticky")?.classList.add("is-saved");
       } finally { b.disabled = false; }
     }
     else if (a === "enable-notifications") {
@@ -1430,6 +1432,8 @@ document.addEventListener("change", (e) => {
 document.addEventListener("input", (e) => {
   if (e.target.id === "personal-note") {
     personalNoteText = e.target.value;
+    root.querySelector(".personal-sticky")?.classList.remove("is-saved");
+    root.querySelector(".personal-sticky")?.classList.add("is-dirty");
     const status = root.querySelector("#personal-note-status");
     if (status) status.textContent = "Sin guardar";
   }

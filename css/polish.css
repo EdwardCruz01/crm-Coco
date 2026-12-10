@@ -503,9 +503,110 @@ dialog footer {
 .contact-media img { display: block; max-width: 100%; max-height: 180px; margin: 12px 0; border-radius: 10px; object-fit: contain; }
 .contact-media img[hidden] { display: none; }
 .document-list { margin-top: 12px; }
-#personal-note { width: 100%; min-height: 92px; resize: vertical; margin: 8px 0 12px; }
-#personal-note-status { align-self: center; color: #7b6b5b; }
+.personal-sticky {
+  position: relative;
+  width: min(100%, 342px);
+  min-height: 0;
+  margin: 0 8px 20px auto;
+  padding: 18px 18px 13px;
+  border: 1px solid #e9d59a;
+  border-radius: 5px 5px 17px 5px;
+  background: linear-gradient(145deg, #fff9df, #fff0bd);
+  box-shadow: 2px 8px 22px #8b642329, 1px 2px 0 #d9c58f;
+  transform: rotate(-1deg);
+  transition: transform .22s ease, box-shadow .22s ease;
+  animation: sticker-enter .4s ease;
+}
+.personal-sticky::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px 0 16px 0;
+  background: linear-gradient(135deg, #e4ca84 48%, #fff9df 50%);
+  box-shadow: -2px -2px 4px #9a75251a;
+  pointer-events: none;
+}
+.welcome-banner + .personal-sticky { margin-top: -44px; margin-right: 24px; z-index: 1; }
+.personal-sticky:hover, .personal-sticky:focus-within {
+  transform: translateY(-2px) rotate(0);
+  box-shadow: 3px 12px 25px #8b642335, 1px 2px 0 #d9c58f;
+}
+.sticky-pin {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  font-size: 21px;
+  line-height: 1;
+  transform: translateX(-50%) rotate(18deg);
+  filter: drop-shadow(0 2px 2px #68320a33);
+}
+.sticky-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sticky-heading h2 { margin: 0; font-size: 16px; color: #5f441a; }
+.sticky-heading small {
+  padding: 3px 7px;
+  border-radius: 20px;
+  background: #ffffff91;
+  color: #8a6a32;
+  font-size: 10px;
+  font-weight: 700;
+}
+#personal-note {
+  width: 100%;
+  min-height: 66px;
+  max-height: 145px;
+  margin: 9px 0 7px;
+  padding: 8px 0 5px;
+  resize: vertical;
+  border: 0;
+  border-top: 1px dashed #d9bf78;
+  border-radius: 0;
+  background: transparent;
+  color: #594629;
+  line-height: 1.45;
+  font-size: 13px;
+}
+#personal-note:hover, #personal-note:focus { border-color: #c99938; }
+#personal-note::placeholder { color: #9b855c; }
+.sticky-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.sticky-footer button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-color: #dfb459;
+  background: #fff9e5;
+  color: #805211;
+  font-size: 11px;
+  box-shadow: none;
+}
+.sticky-footer button:hover { background: #ffebac; transform: translateY(-1px); }
+#personal-note-status { color: #806b40; font-size: 10px; }
+.sticky-footer small { min-width: 0; overflow-wrap: anywhere; }
+.personal-sticky.is-dirty #personal-note-status { color: #a16e22; }
+.personal-sticky.is-saved { animation: sticker-saved .55s ease; }
+@keyframes sticker-enter {
+  from { opacity: 0; transform: translateY(10px) rotate(-2deg); }
+  to { opacity: 1; transform: translateY(0) rotate(-1deg); }
+}
+@keyframes sticker-saved {
+  50% { box-shadow: 0 0 0 5px #e6ad4a44, 2px 8px 22px #8b642329; }
+}
+@keyframes soft-appear {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.welcome-banner { animation: soft-appear .35s ease both; }
+.stat { animation: soft-appear .38s ease both; }
+.stat:nth-child(2n) { animation-delay: .05s; }
+.stat:nth-child(3n) { animation-delay: .09s; }
+.sidebar a { transition: background .18s ease, color .18s ease, transform .18s ease; }
+.sidebar a:not(.nav-locked):hover { transform: translateX(2px); }
 @media (max-width: 650px) {
+  .personal-sticky, .welcome-banner + .personal-sticky {
+    width: min(100%, 342px);
+    margin: 0 auto 18px;
+  }
   .project-card-content { grid-template-columns: 90px minmax(0, 1fr); }
   .project-card-content img, .project-placeholder { width: 90px; height: 90px; }
   .client-detail-grid > .card { max-height: 380px; }
